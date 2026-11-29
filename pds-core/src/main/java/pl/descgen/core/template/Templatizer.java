@@ -118,10 +118,15 @@ public final class Templatizer {
     private record Scope(List<String> parts, List<String> forms, @org.jspecify.annotations.Nullable String html) {
     }
 
+    /** The raw and the HTML-escaped spelling, once each when they are the same. */
+    private static List<String> forms(String value) {
+        return List.copyOf(new LinkedHashSet<>(List.of(value, Placeholders.escapeHtml(value))));
+    }
+
     private static List<Scope> scopes(String value, String title, List<String> htmlTexts) {
         List<Scope> out = new ArrayList<>();
         out.add(new Scope(List.of(title), List.of(value), null));
-        List<String> forms = List.copyOf(new LinkedHashSet<>(List.of(value, Placeholders.escapeHtml(value))));
+        List<String> forms = forms(value);
         for (String html : htmlTexts) {
             out.add(new Scope(Placeholders.textNodes(html), forms, html));
         }
@@ -177,12 +182,12 @@ public final class Templatizer {
         if (values.size() < 2) {
             return Optional.empty();
         }
-        Pattern fullList = Placeholders.boundedAny(Set.of(joined, Placeholders.escapeHtml(joined)));
+        Pattern fullList = Placeholders.boundedAny(forms(joined));
         for (Scope scope : scopes(joined, title, htmlTexts)) {
             for (String part : scope.parts()) {
                 String without = fullList.matcher(part).replaceAll(" ");
                 for (String value : values) {
-                    for (String form : Set.of(value, Placeholders.escapeHtml(value))) {
+                    for (String form : forms(value)) {
                         if (Placeholders.countBounded(without, form) > 0) {
                             return Optional.of("'" + value + "' (" + key + ") is mentioned outside the full list");
                         }
