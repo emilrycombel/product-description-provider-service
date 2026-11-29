@@ -33,7 +33,8 @@ class MergingEdgeCasesTest {
     void modelIdentifiersKeepTheirDecimals() {
         assertThat(ValueNormalizer.normalize("AB1.0", null)).isNotEqualTo(ValueNormalizer.normalize("AB1", null));
         assertThat(ValueNormalizer.normalize("AB-1.0", null)).isNotEqualTo(ValueNormalizer.normalize("AB-1", null));
-        assertThat(ValueNormalizer.normalize("size 2.0 cm", null)).isEqualTo("size 2cm");
+        assertThat(ValueNormalizer.normalize("AB 1.0", null)).isNotEqualTo(ValueNormalizer.normalize("AB 1", null));
+        assertThat(ValueNormalizer.normalize("-2.0 °C", null)).isEqualTo("-2°c");
         assertThat(ValueNormalizer.normalize("1.0", "mm")).isEqualTo(ValueNormalizer.normalize("1", "mm"));
         assertThat(ValueNormalizer.normalize("2,50 kg", null)).isEqualTo("2.50kg");
     }

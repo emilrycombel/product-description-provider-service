@@ -144,6 +144,25 @@ class RestApiTest {
     }
 
     @Test
+    void olderStructuredDataVersionsMatchGalleryUrlsByImageContent() throws Exception {
+        storeGlassWithImage();
+        StructuredData v1 = world.structured.findVersion(ExternalId.of("GLASS-1"), 1).orElseThrow();
+        // version 2 puts a new photo first, so the v1 image (sha "h") is now img-2
+        world.structured.save(new StructuredData(java.util.UUID.randomUUID(), v1.externalId(), 2,
+                v1.sourceBundleId(), v1.categoryId(), v1.facts(), List.of(), List.of(
+                        new ProductImage("img-1", "new", 0, 10, 10, List.of(), "image/jpeg", null),
+                        new ProductImage("img-2", "h", 0, 10, 10, List.of(), "image/jpeg", null)),
+                List.of(), Map.of(), v1.createdAt()));
+        world.galleries.set(ExternalId.of("GLASS-1"), "img-2", "https://a.allegroimg.com/h.jpg");
+
+        mvc.perform(get("/api/v1/products/GLASS-1/structured-data/versions/1"))
+                .andExpect(jsonPath("$.images[0].id").value("img-1"))
+                .andExpect(jsonPath("$.images[0].galleryUrl").value("https://a.allegroimg.com/h.jpg"));
+        mvc.perform(get("/api/v1/products/GLASS-1/structured-data"))
+                .andExpect(jsonPath("$.images[0].galleryUrl").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
     void llmAdministration() throws Exception {
         mvc.perform(put("/api/v1/llm-endpoints/litellm").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"provider\": \"litellm\", \"apiKey\": \"sk-1\", \"maxConcurrency\": 3}"))

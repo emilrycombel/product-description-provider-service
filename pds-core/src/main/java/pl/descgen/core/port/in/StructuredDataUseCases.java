@@ -33,4 +33,7 @@ public interface StructuredDataUseCases {
     void setGalleryUrl(ExternalId externalId, String imageId, String galleryUrl);
 
     Map<String, String> galleryUrls(ExternalId externalId);
+
+    /** Gallery URLs keyed by the image ids of the given version (matched by content for older ones). */
+    Map<String, String> galleryUrls(StructuredData version);
 }

@@ -64,7 +64,9 @@ public class ProductController {
     public Map<String, @Nullable Object> structuredDataVersion(@PathVariable String externalId,
             @PathVariable int version) {
         ExternalId id = ExternalId.of(externalId);
-        return Responses.structuredData(structured.version(id, version), structured.galleryUrls(id));
+        // image ids are per version: an older version gets the stored URLs matched by image content
+        StructuredData data = structured.version(id, version);
+        return Responses.structuredData(data, structured.galleryUrls(data));
     }
 
     /** JSON Merge Patch of facts: a list sets values, {@code null} removes the key. */

@@ -21,6 +21,7 @@ import pl.descgen.core.port.out.IdGenerator;
 import pl.descgen.core.port.out.StructuredDataRepository;
 import pl.descgen.core.product.Fact;
 import pl.descgen.core.product.FactKeys;
+import pl.descgen.core.product.GalleryUrls;
 import pl.descgen.core.product.Provenance;
 import pl.descgen.core.product.StructuredData;
 
@@ -139,5 +140,10 @@ public final class StructuredDataService implements StructuredDataUseCases {
     @Override
     public Map<String, String> galleryUrls(ExternalId externalId) {
         return galleries.findAll(externalId);
+    }
+
+    @Override
+    public Map<String, String> galleryUrls(StructuredData version) {
+        return GalleryUrls.forVersion(version, latest(version.externalId()), galleries.findAll(version.externalId()));
     }
 }
