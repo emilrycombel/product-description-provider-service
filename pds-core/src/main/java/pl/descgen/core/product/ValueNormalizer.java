@@ -13,7 +13,8 @@ public final class ValueNormalizer {
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern DECIMAL_COMMA = Pattern.compile("(\\d),(\\d)");
     private static final Pattern NUMBER_SPACE_UNIT = Pattern.compile("(\\d)\\s+(?=[\\p{L}%°\"])");
-    private static final Pattern TRAILING_ZERO = Pattern.compile("(\\d+)\\.0+(?!\\d)");
+    /** Only numbers, not identifiers: "1.0 mm" equals "1 mm", but model "AB1.0" stays distinct from "AB1". */
+    private static final Pattern TRAILING_ZERO = Pattern.compile("(?<![\\p{L}\\d.])(\\d+)\\.0+(?!\\d)");
 
     private ValueNormalizer() {
     }
