@@ -156,6 +156,8 @@ class JooqRepositoriesIT {
         prompts.save(prompt);
         PromptVersion version = new PromptVersion(UUID.randomUUID(), prompt.id(), "d", 1, "body", now);
         prompts.saveVersion(version);
+        assertThatThrownBy(() -> prompts.saveVersion(new PromptVersion(UUID.randomUUID(), prompt.id(), "d", 1,
+                "concurrent edit", now))).isInstanceOf(ConflictException.class).hasMessageContaining("retry");
         JooqProductRepositories products = new JooqProductRepositories(dsl);
         JooqDescriptionRepositories descriptions = new JooqDescriptionRepositories(dsl);
 
@@ -178,6 +180,8 @@ class JooqRepositoriesIT {
         assertThat(products.findById(data.id())).contains(data);
         assertThat(products.nextVersion(product)).isEqualTo(2);
         assertThat(products.findAll(product)).containsEntry("img-1", "https://a/2.jpg");
+        products.replaceAll(product, Map.of("img-2", "https://a/3.jpg"));
+        assertThat(products.findAll(product)).containsExactly(Map.entry("img-2", "https://a/3.jpg"));
         assertThatThrownBy(() -> products.save(data)).isInstanceOf(ConflictException.class);
 
         DescriptionDraft draft = CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457");
@@ -304,11 +308,17 @@ class JooqRepositoriesIT {
         assertThat(claimed.request()).isEqualTo(request);
         assertThat(queue.claimNext(now)).isEmpty();
 
-        queue.retry(job.id(), new JobError("TRANSIENT_FAILURE", "x", List.of()), now.plusSeconds(10));
-        assertThat(queue.claimNext(now.plusSeconds(5)).orElseThrow().id()).isEqualTo(importJob.id());
-        assertThat(queue.claimNext(now.plusSeconds(11)).orElseThrow().attempts()).isEqualTo(2);
-        queue.succeed(job.id(), "/x", now.plusSeconds(12));
-        queue.fail(importJob.id(), new JobError("E", "m", List.of("d")), now.plusSeconds(12));
+        assertThat(queue.retry(claimed, new JobError("TRANSIENT_FAILURE", "x", List.of()), now.plusSeconds(10)))
+                .isTrue();
+        Job importClaim = queue.claimNext(now.plusSeconds(5)).orElseThrow();
+        assertThat(importClaim.id()).isEqualTo(importJob.id());
+        Job second = queue.claimNext(now.plusSeconds(11)).orElseThrow();
+        assertThat(second.attempts()).isEqualTo(2);
+        // the first claim is outdated once the job was claimed again
+        assertThat(queue.succeed(claimed, "/stale", now.plusSeconds(12))).isFalse();
+        assertThat(queue.succeed(second, "/x", now.plusSeconds(12))).isTrue();
+        assertThat(queue.fail(importClaim, new JobError("E", "m", List.of("d")), now.plusSeconds(12))).isTrue();
+        assertThat(queue.fail(importClaim, new JobError("E", "again", List.of()), now.plusSeconds(13))).isFalse();
 
         assertThat(queue.findSucceeded(product, JobType.GENERATE_DESCRIPTION, "h")).isPresent();
         assertThat(queue.find(importJob.id()).orElseThrow().error()).isEqualTo(new JobError("E", "m", List.of("d")));
