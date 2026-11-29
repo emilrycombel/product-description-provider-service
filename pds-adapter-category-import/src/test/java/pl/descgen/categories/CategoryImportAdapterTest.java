@@ -62,4 +62,40 @@ class CategoryImportAdapterTest {
             assertThat(files).isEmpty();
         }
     }
+
+    @Test
+    void rejectsOtherShapesAndBlankFields() {
+        assertThatThrownBy(() -> reader.read(in("{\"items\": []}"))).hasMessageContaining("needs id and name");
+        assertThatThrownBy(() -> reader.read(in("{\"id\":\"1\",\"name\":\"a\"}\n[3]")))
+                .hasMessageContaining("line 2 is not a JSON object");
+        assertThatThrownBy(() -> reader.read(in("[{\"id\":\"1\",\"name\":\" \"}]")))
+                .hasMessageContaining("needs id and name");
+        assertThat(reader.read(in("[{\"id\":\"2\",\"name\":\"a\",\"parent\":{\"name\":\"x\"},"
+                + "\"parentId\":null}]"))).containsExactly(new CategoryRecord("2", null, "a", false));
+    }
+
+    @Test
+    void stagingReportsIoFailuresAndCleansUp(@TempDir Path dir) throws IOException {
+        Path file = Files.writeString(dir.resolve("not-a-directory"), "x");
+        LocalFileStaging staging = new LocalFileStaging(dir.resolve("uploads"));
+        assertThatThrownBy(() -> new LocalFileStaging(file.resolve("sub")))
+                .isInstanceOf(java.io.UncheckedIOException.class).hasMessageContaining("staging directory");
+        try (InputStream failing = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("disk on fire");
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                throw new IOException("disk on fire");
+            }
+        }) {
+            assertThatThrownBy(() -> staging.stage(failing, 10))
+                    .isInstanceOf(java.io.UncheckedIOException.class).hasMessageContaining("cannot stage upload");
+        }
+        try (var files = Files.list(dir.resolve("uploads"))) {
+            assertThat(files).isEmpty();
+        }
+    }
 }

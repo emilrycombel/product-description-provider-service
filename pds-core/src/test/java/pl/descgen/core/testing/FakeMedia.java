@@ -1,6 +1,7 @@
 package pl.descgen.core.testing;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -17,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import pl.descgen.core.category.CategoryRecord;
 import pl.descgen.core.common.Hashing;
 import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.extraction.ImageBlob;
@@ -27,11 +30,12 @@ import pl.descgen.core.port.out.IdGenerator;
 import pl.descgen.core.port.out.ImageFetcher;
 import pl.descgen.core.port.out.ImageFingerprinter;
 import pl.descgen.core.port.out.SupplierDirectory;
-import pl.descgen.core.category.CategoryRecord;
 import pl.descgen.core.product.SupplierPriorities;
 
 /** Fakes for media, files, ids, clock and suppliers. */
 public final class FakeMedia {
+
+    private static final int CHUNK = 8192;
 
     private FakeMedia() {
     }
@@ -75,25 +79,38 @@ public final class FakeMedia {
     /** Files in memory. */
     public static final class Staging implements FileStaging {
         public final Map<String, byte[]> files = new HashMap<>();
+        private final AtomicLong nextReference = new AtomicLong();
 
         @Override
         public String stage(InputStream content, long maxBytes) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[CHUNK];
+            long total = 0;
             try {
-                byte[] bytes = content.readAllBytes();
-                if (bytes.length > maxBytes) {
-                    throw new InvalidInputException("FILE_TOO_LARGE", "too large");
+                int read = content.read(buffer);
+                while (read >= 0) {
+                    total += read;
+                    if (total > maxBytes) {
+                        throw new InvalidInputException("FILE_TOO_LARGE", "too large");
+                    }
+                    out.write(buffer, 0, read);
+                    read = content.read(buffer);
                 }
-                String ref = "file-" + files.size();
-                files.put(ref, bytes);
-                return ref;
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
+            String ref = "file-" + nextReference.getAndIncrement();
+            files.put(ref, out.toByteArray());
+            return ref;
         }
 
         @Override
         public InputStream open(String reference) {
-            return new ByteArrayInputStream(files.getOrDefault(reference, new byte[0]));
+            byte[] bytes = files.get(reference);
+            if (bytes == null) {
+                throw new InvalidInputException("FILE_NOT_FOUND", "staged file " + reference + " is gone");
+            }
+            return new ByteArrayInputStream(bytes);
         }
 
         @Override
@@ -124,29 +141,36 @@ public final class FakeMedia {
 
     /** A clock tests can move. */
     public static final class MutableClock extends Clock {
-        private Instant now;
+        private final AtomicReference<Instant> now;
+        private final ZoneId zone;
 
         public MutableClock(Instant start) {
-            this.now = start;
+            this(new AtomicReference<>(start), ZoneOffset.UTC);
+        }
+
+        private MutableClock(AtomicReference<Instant> now, ZoneId zone) {
+            this.now = now;
+            this.zone = zone;
         }
 
         public void advance(Duration duration) {
-            now = now.plus(duration);
+            now.updateAndGet(current -> current.plus(duration));
         }
 
         @Override
         public ZoneId getZone() {
-            return ZoneOffset.UTC;
+            return zone;
         }
 
+        /** A view in another zone that moves together with this clock. */
         @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
+        public Clock withZone(ZoneId newZone) {
+            return new MutableClock(now, newZone);
         }
 
         @Override
         public Instant instant() {
-            return now;
+            return now.get();
         }
     }
 

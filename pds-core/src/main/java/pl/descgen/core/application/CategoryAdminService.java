@@ -5,7 +5,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
-import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.NotFoundException;
 import pl.descgen.core.job.JobRequest;
@@ -36,11 +35,13 @@ public final class CategoryAdminService implements CategoryAdministration {
     }
 
     @Override
+    @SuppressWarnings("PMD.AvoidCatchingGenericException") // cleanup on any failure, then rethrow
     public JobTicket submitImport(InputStream dump) {
         String reference = staging.stage(dump, MAX_DUMP_BYTES);
         try {
             return submitter.submit(JobType.IMPORT_CATEGORIES, null, new JobRequest.ImportCategories(reference));
-        } catch (ConflictException e) {
+        } catch (RuntimeException e) {
+            // no job references the file: enqueue is a single insert that either stores the job or throws
             staging.delete(reference);
             throw e;
         }

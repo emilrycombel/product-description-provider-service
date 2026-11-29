@@ -9,4 +9,7 @@ public interface GalleryUrlRepository {
     void set(ExternalId externalId, String imageId, String galleryUrl);
 
     Map<String, String> findAll(ExternalId externalId);
+
+    /** Replaces every mapping of the product at once (image ids are per structured-data version). */
+    void replaceAll(ExternalId externalId, Map<String, String> galleryUrls);
 }

@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.exception.DataAccessException;
+import org.jooq.impl.DSL;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
@@ -153,5 +154,18 @@ public final class JooqProductRepositories
                 .where(Db.Gallery.EXTERNAL_ID.eq(externalId.value()))
                 .fetch().stream()
                 .collect(Collectors.toUnmodifiableMap(r -> r.value1(), r -> r.value2()));
+    }
+
+    @Override
+    public void replaceAll(ExternalId externalId, Map<String, String> galleryUrls) {
+        dsl.transaction(configuration -> {
+            DSLContext tx = DSL.using(configuration);
+            tx.deleteFrom(Db.Gallery.T).where(Db.Gallery.EXTERNAL_ID.eq(externalId.value())).execute();
+            galleryUrls.forEach((imageId, url) -> tx.insertInto(Db.Gallery.T)
+                    .set(Db.Gallery.EXTERNAL_ID, externalId.value())
+                    .set(Db.Gallery.IMAGE_ID, imageId)
+                    .set(Db.Gallery.URL, url)
+                    .execute());
+        });
     }
 }

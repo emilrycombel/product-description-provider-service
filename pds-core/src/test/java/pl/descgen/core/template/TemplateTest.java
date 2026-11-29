@@ -48,11 +48,13 @@ class TemplateTest {
                 "brand", List.of("Spigen")));
         StructuredData noBrand = world.storeData("D", CoreWorld.GLASS, Map.of("productType", List.of("x")));
 
-        Optional<String> fa = fingerprinter.fingerprint(a, VariantKeys.DEFAULTS, prompt);
-        assertThat(fa).isPresent().isEqualTo(fingerprinter.fingerprint(b, VariantKeys.DEFAULTS, prompt));
-        assertThat(fingerprinter.fingerprint(c, VariantKeys.DEFAULTS, prompt)).isNotEqualTo(fa);
-        assertThat(fingerprinter.fingerprint(a, VariantKeys.DEFAULTS, UUID.randomUUID())).isNotEqualTo(fa);
-        assertThat(fingerprinter.fingerprint(noBrand, VariantKeys.DEFAULTS, prompt)).isEmpty();
+        Optional<String> fa = fingerprinter.fingerprint(a, VariantKeys.DEFAULTS, prompt, "pl-PL");
+        assertThat(fa).isPresent().isEqualTo(fingerprinter.fingerprint(b, VariantKeys.DEFAULTS, prompt, "pl-PL"));
+        assertThat(fingerprinter.fingerprint(c, VariantKeys.DEFAULTS, prompt, "pl-PL")).isNotEqualTo(fa);
+        assertThat(fingerprinter.fingerprint(a, VariantKeys.DEFAULTS, UUID.randomUUID(), "pl-PL")).isNotEqualTo(fa);
+        assertThat(fingerprinter.fingerprint(noBrand, VariantKeys.DEFAULTS, prompt, "pl-PL")).isEmpty();
+        // a template is only reused for descriptions in the language it was written in
+        assertThat(fingerprinter.fingerprint(a, VariantKeys.DEFAULTS, prompt, "en-GB")).isPresent().isNotEqualTo(fa);
     }
 
     @Test
