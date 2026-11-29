@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Jobs')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <section class="card">
+        <h2>Jobs</h2>
+        <table>
+            <tr><th>Created</th><th>Type</th><th>Product</th><th>Status</th><th>Attempts</th><th>Result / error</th></tr>
+            <tr th:each="job : ${jobs}">
+                <td th:text="${job.createdAt()}"></td>
+                <td th:text="${job.type()}"></td>
+                <td th:text="${job.externalId() != null ? job.externalId().value() : ''}"></td>
+                <td th:text="${job.status()}"></td>
+                <td th:text="${job.attempts()}"></td>
+                <td>
+                    <a th:if="${job.resultRef()}" th:href="${job.resultRef()}" th:text="${job.resultRef()}"></a>
+                    <details th:if="${job.error()}">
+                        <summary th:text="${job.error().code() + ': ' + job.error().message()}"></summary>
+                        <ul><li th:each="d : ${job.error().details()}" th:text="${d}"></li></ul>
+                    </details>
+                </td>
+            </tr>
+        </table>
+    </section>
+</main>
+</body>
+</html>

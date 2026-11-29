@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<body>
+<div th:fragment="remoteModels">
+    <p><strong th:text="${endpoint}"></strong> offers:</p>
+    <ul><li th:each="m : ${remoteModels}"><code th:text="${m}"></code></li></ul>
+</div>
+<div th:fragment="probe">
+    <span th:if="${probe.ok()}" th:text="'OK, ' + ${probe.latencyMs()} + ' ms, working: ' + ${#strings.setJoin(probe.working(), ', ')}"></span>
+    <span th:unless="${probe.ok()}" class="error" th:text="${probe.errorMessage()}"></span>
+</div>
+</body>
+</html>

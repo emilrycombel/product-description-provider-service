@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Build, test and run quality gates
+        run: mvn -B -ntp verify
+      - name: Classes with missed branches
+        if: failure()
+        run: |
+          for csv in */target/site/jacoco/jacoco.csv; do
+            [ -f "$csv" ] || continue
+            echo "== $csv (class, branches missed/covered, lines missed/covered)"
+            python3 -c 'import csv,sys; rows=[r for r in csv.DictReader(open(sys.argv[1])) if int(r["BRANCH_MISSED"]) or int(r["LINE_MISSED"])]; rows.sort(key=lambda r: -int(r["BRANCH_MISSED"])); [print(r["PACKAGE"]+"."+r["CLASS"], r["BRANCH_MISSED"]+"/"+r["BRANCH_COVERED"], r["LINE_MISSED"]+"/"+r["LINE_COVERED"]) for r in rows[:30]]' "$csv"
+          done
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: '**/target/*-reports/'

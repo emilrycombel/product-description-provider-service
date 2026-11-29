@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head(${data.externalId().value()})}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="card">
+        <h2 th:text="${data.externalId().value()} + ' · structured data v' + ${data.version()}"></h2>
+        <p>Category: <strong th:text="${data.categoryId() != null ? data.categoryId().value() : 'needs a category'}"></strong></p>
+        <form method="post" th:action="@{/admin/products/{id}/category(id=${data.externalId().value()})}">
+            <input name="categoryId" placeholder="leaf category id" required> <button>Set category</button>
+        </form>
+        <div class="error" th:unless="${data.warnings().isEmpty()}">
+            <div th:each="w : ${data.warnings()}" th:text="${w}"></div>
+        </div>
+        <table>
+            <tr><th>Fact</th><th>Values</th><th>Sources</th><th>Confidence</th></tr>
+            <tr th:each="f : ${data.facts()}">
+                <td th:text="${f.key()}"></td>
+                <td th:text="${f.displayValue()}"></td>
+                <td class="muted">
+                    <div th:each="p : ${f.provenance()}"
+                         th:text="${p.supplierId()} + ' / ' + ${p.field()} + (${p.imageId()} != null ? ' ' + ${p.imageId()} : '')
+                                  + (${p.snippet()} != null ? ': “' + ${p.snippet()} + '”' : '')"></div>
+                </td>
+                <td th:text="${#numbers.formatDecimal(f.confidence(), 1, 2)}"></td>
+            </tr>
+        </table>
+        <h3 th:unless="${data.conflicts().isEmpty()}">Conflicts</h3>
+        <ul><li th:each="c : ${data.conflicts()}" th:text="${c.key()} + ': ' + ${c.resolution()}
+                 + (${c.resolvedValue()} != null ? ' → ' + ${c.resolvedValue()} : '')"></li></ul>
+    </section>
+    <section class="card">
+        <h2>Images</h2>
+        <table>
+            <tr><th>Id</th><th>Role</th><th>Depicts</th><th>Source</th><th>Gallery URL</th></tr>
+            <tr th:each="i : ${data.images()}">
+                <td th:text="${i.id()}"></td>
+                <td th:text="${i.analysis() != null ? i.analysis().role() : ''}"></td>
+                <td th:text="${i.analysis() != null ? #strings.listJoin(i.analysis().depicts(), ', ') : ''}"></td>
+                <td><a th:each="u : ${i.sourceUrls()}" th:href="${u}" target="_blank">open</a></td>
+                <td>
+                    <form method="post" th:action="@{/admin/products/{id}/images/{img}/gallery-url(id=${data.externalId().value()},img=${i.id()})}">
+                        <input name="url" size="40" th:value="${gallery.get(i.id())}" placeholder="https://a.allegroimg.com/...">
+                        <button>Save</button>
+                    </form>
+                </td>
+            </tr>
+        </table>
+    </section>
+    <section class="card" th:if="${description}">
+        <h2 th:text="'Description v' + ${description.description().version()} + ' · ' + ${description.description().title()}"></h2>
+        <p class="muted">
+            <span th:text="'Generated from structured data v' + ${description.description().structuredDataVersion()}
+                         + ' with ' + ${description.description().promptLabel()}"></span>
+            <strong th:if="${description.stale()}"> · stale: newer structured data exists</strong>
+            <span th:if="${description.description().generation().fromTemplate()}"> · from a collection template</span>
+        </p>
+        <div class="error" th:unless="${description.description().warnings().isEmpty()}">
+            <div th:each="w : ${description.description().warnings()}" th:text="${w}"></div>
+        </div>
+        <div class="preview" th:utext="${preview}"></div>
+        <h3>GPSR</h3>
+        <pre th:text="${description.description().gpsr().safetyInformationPl()}" style="white-space:pre-wrap"></pre>
+        <p class="muted" th:text="'Status: ' + ${description.description().gpsr().verificationStatus()}"></p>
+    </section>
+    <section class="card" th:unless="${description}">
+        <p class="muted">No description yet. Generate one with <code>PUT /api/v1/products/{id}/description</code>.</p>
+    </section>
+</main>
+</body>
+</html>

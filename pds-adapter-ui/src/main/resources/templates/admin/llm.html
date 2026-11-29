@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Models')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+
+    <section class="card">
+        <h2>Endpoints</h2>
+        <p class="muted">A server such as LM Studio, a LiteLLM proxy or OpenAI. API keys are write-only.</p>
+        <table>
+            <tr><th>Name</th><th>Provider</th><th>Base URL</th><th>Key</th><th>Parallel</th><th></th></tr>
+            <tr th:each="e : ${endpoints}">
+                <td th:text="${e.name()}"></td>
+                <td th:text="${e.provider()}"></td>
+                <td><code th:text="${e.baseUrl()}"></code></td>
+                <td th:text="${e.apiKey() != null ? 'set' : '—'}"></td>
+                <td th:text="${e.maxConcurrency()}"></td>
+                <td>
+                    <button th:attr="hx-get=@{/admin/llm/endpoints/{n}/remote-models(n=${e.name()})}"
+                            hx-target="#remote-models">Server models</button>
+                    <form class="inline" method="post" th:action="@{/admin/llm/endpoints/{n}/delete(n=${e.name()})}">
+                        <button>Delete</button>
+                    </form>
+                </td>
+            </tr>
+        </table>
+        <div id="remote-models"></div>
+        <h3>Add or update</h3>
+        <form method="post" action="/admin/llm/endpoints">
+            <input name="name" placeholder="name" required>
+            <select name="provider"><option th:each="p : ${providers}" th:value="${p}" th:text="${p}"></option></select>
+            <input name="baseUrl" placeholder="base URL (default per provider)" size="34">
+            <input name="apiKey" type="password" placeholder="API key (unchanged if empty)">
+            <input name="timeoutSeconds" type="number" value="120" min="1" style="width:5em">
+            <input name="maxConcurrency" type="number" value="1" min="1" max="64" style="width:4em">
+            <button>Save</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Models</h2>
+        <table>
+            <tr><th>Name</th><th>Endpoint</th><th>Remote id</th><th>Capabilities</th><th></th></tr>
+            <tr th:each="m, row : ${models}">
+                <td th:text="${m.name()}"></td>
+                <td th:text="${m.endpointName()}"></td>
+                <td><code th:text="${m.remoteModelId()}"></code></td>
+                <td th:text="${#strings.setJoin(m.capabilities(), ', ')}"></td>
+                <td>
+                    <button th:attr="hx-post=@{/admin/llm/models/{n}/test(n=${m.name()})},hx-target='#probe-' + ${row.index}">Test</button>
+                    <form class="inline" method="post" th:action="@{/admin/llm/models/{n}/delete(n=${m.name()})}">
+                        <button>Delete</button>
+                    </form>
+                    <div th:id="'probe-' + ${row.index}"></div>
+                </td>
+            </tr>
+        </table>
+        <h3>Add or update</h3>
+        <form method="post" action="/admin/llm/models">
+            <input name="name" placeholder="name" required>
+            <select name="endpoint"><option th:each="e : ${endpoints}" th:value="${e.name()}" th:text="${e.name()}"></option></select>
+            <input name="remoteModelId" placeholder="remote model id" required>
+            <input name="temperature" type="number" step="0.1" min="0" max="2" placeholder="temp" style="width:5em">
+            <input name="maxOutputTokens" type="number" min="64" placeholder="max tokens" style="width:7em">
+            <label th:each="c : ${capabilities}"><input type="checkbox" name="capabilities" th:value="${c}"> <span th:text="${c}"></span></label>
+            <button>Save</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Stage defaults</h2>
+        <p class="muted">VISION and CATEGORY fall back to EXTRACTION when unset.</p>
+        <form method="post" action="/admin/llm/defaults" th:each="s : ${stages}">
+            <input type="hidden" name="stage" th:value="${s}">
+            <strong th:text="${s}" style="display:inline-block;width:8em"></strong>
+            <select name="model">
+                <option value="">— none —</option>
+                <option th:each="m : ${models}" th:value="${m.name()}" th:text="${m.name()}"
+                        th:selected="${defaults.get(s) == m.name()}"></option>
+            </select>
+            <button>Set</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Home')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="card">
+        <h2>Recent jobs</h2>
+        <table>
+            <tr><th>Created</th><th>Type</th><th>Product</th><th>Status</th><th>Result / error</th></tr>
+            <tr th:each="job : ${jobs}">
+                <td th:text="${job.createdAt()}"></td>
+                <td th:text="${job.type()}"></td>
+                <td><a th:if="${job.externalId()}" th:href="@{/admin/products/{id}(id=${job.externalId().value()})}"
+                       th:text="${job.externalId().value()}"></a></td>
+                <td th:text="${job.status()}"></td>
+                <td>
+                    <a th:if="${job.resultRef()}" th:href="${job.resultRef()}" th:text="${job.resultRef()}"></a>
+                    <span th:if="${job.error()}" th:text="${job.error().code() + ': ' + job.error().message()}"></span>
+                </td>
+            </tr>
+        </table>
+    </section>
+    <section class="card">
+        <h2>Collection templates</h2>
+        <table>
+            <tr><th>Title template</th><th>Category</th><th>Placeholders</th><th>Version</th><th>Retired</th></tr>
+            <tr th:each="t : ${templates}">
+                <td th:text="${t.titleTemplate()}"></td>
+                <td th:text="${t.categoryId().value()}"></td>
+                <td th:text="${#strings.setJoin(t.placeholderKeys(), ', ')}"></td>
+                <td th:text="${t.version()}"></td>
+                <td th:text="${t.retired()}"></td>
+            </tr>
+        </table>
+    </section>
+</main>
+</body>
+</html>

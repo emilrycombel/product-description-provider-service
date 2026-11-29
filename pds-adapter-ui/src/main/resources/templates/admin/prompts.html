@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Prompts')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="card">
+        <h2>Prompts</h2>
+        <p class="muted">A category prompt replaces the default description prompt entirely. Output format rules are
+            added by the service and enforced in code.</p>
+        <table>
+            <tr><th>Name</th><th>Stage</th><th>Default</th><th></th></tr>
+            <tr th:each="p : ${prompts}">
+                <td><a th:href="@{/admin/prompts/{n}(n=${p.name()})}" th:text="${p.name()}"></a></td>
+                <td th:text="${p.stage()}"></td>
+                <td th:text="${p.isDefault() ? 'yes' : ''}"></td>
+                <td>
+                    <form th:unless="${p.isDefault()}" class="inline" method="post"
+                          th:action="@{/admin/prompts/{n}/default(n=${p.name()})}"><button>Make default</button></form>
+                </td>
+            </tr>
+        </table>
+    </section>
+    <section class="card">
+        <h2>New prompt</h2>
+        <form method="post" action="/admin/prompts">
+            <input name="name" placeholder="name" required>
+            <select name="stage"><option th:each="s : ${stages}" th:value="${s}" th:text="${s}"></option></select>
+            <label><input type="checkbox" name="isDefault" value="true"> default for its stage</label>
+            <textarea name="body" required placeholder="Prompt text"></textarea>
+            <button>Create</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,299 @@
+package pl.descgen.persistence;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record1;
+import org.jooq.Record;
+import org.jooq.exception.DataAccessException;
+import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
+import pl.descgen.core.category.Category;
+import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.common.ConflictException;
+import pl.descgen.core.llm.LlmStage;
+import pl.descgen.core.port.out.CategoryMemory;
+import pl.descgen.core.port.out.CategoryRepository;
+import pl.descgen.core.port.out.PromptRepository;
+import pl.descgen.core.prompt.Prompt;
+import pl.descgen.core.prompt.PromptVersion;
+
+/** Categories, variant keys, category memory, prompts and prompt assignments. */
+public final class JooqCatalogRepositories implements CategoryRepository, CategoryMemory, PromptRepository {
+
+    static final int MAX_CHAIN_DEPTH = 32;
+    static final double MIN_SIMILARITY = 0.3;
+
+    private final DSLContext dsl;
+
+    public JooqCatalogRepositories(DSLContext dsl) {
+        this.dsl = dsl;
+    }
+
+    // ---- categories ----
+
+    @Override
+    public Optional<Category> find(CategoryId id) {
+        return dsl.select().from(Db.Category.T).where(Db.Category.ID.eq(id.value()))
+                .fetchOptional(JooqCatalogRepositories::toCategory);
+    }
+
+    @Override
+    public List<CategoryId> chain(CategoryId id) {
+        List<CategoryId> out = new ArrayList<>();
+        @Nullable String current = id.value();
+        while (current != null && out.size() < MAX_CHAIN_DEPTH) {
+            Optional<Record1<String>> row = dsl.select(Db.Category.PARENT_ID).from(Db.Category.T)
+                    .where(Db.Category.ID.eq(current))
+                    .fetchOptional();
+            if (row.isEmpty()) {
+                break;
+            }
+            out.add(CategoryId.of(current));
+            current = row.get().value1();
+        }
+        return out;
+    }
+
+    /**
+     * Trigram match in both directions: how well a category name occurs inside the query (short
+     * names, long queries) and how well the query occurs inside the full path.
+     */
+    @Override
+    public List<Category> searchCandidates(String query, int limit) {
+        String q = query.toLowerCase(Locale.ROOT);
+        Field<Double> score = DSL.field("greatest(word_similarity(lower({0}), {1}), word_similarity({1}, lower({2})))",
+                Double.class, Db.Category.NAME, DSL.val(q), Db.Category.PATH);
+        return dsl.select().from(Db.Category.T)
+                .where(Db.Category.LEAF.isTrue().and(Db.Category.RETIRED.isFalse()))
+                .and(score.gt(MIN_SIMILARITY))
+                .orderBy(score.desc(), Db.Category.PATH)
+                .limit(limit)
+                .fetch(JooqCatalogRepositories::toCategory);
+    }
+
+    @Override
+    public ImportStats replaceAll(List<Category> categories, Instant now) {
+        return dsl.transactionResult(cfg -> {
+            DSLContext tx = DSL.using(cfg);
+            Map<CategoryId, Category> existing = new HashMap<>();
+            tx.select().from(Db.Category.T).fetch(JooqCatalogRepositories::toCategory)
+                    .forEach(c -> existing.put(c.id(), c));
+            int inserted = 0;
+            int updated = 0;
+            for (Category c : categories) {
+                Category before = existing.get(c.id());
+                if (before == null) {
+                    inserted++;
+                } else if (!before.equals(c)) {
+                    updated++;
+                }
+                String parent = c.parentId() == null ? null : c.parentId().value();
+                tx.insertInto(Db.Category.T)
+                        .set(Db.Category.ID, c.id().value())
+                        .set(Db.Category.PARENT_ID, parent)
+                        .set(Db.Category.NAME, c.name())
+                        .set(Db.Category.PATH, c.path())
+                        .set(Db.Category.LEAF, c.leaf())
+                        .set(Db.Category.RETIRED, false)
+                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
+                        .onConflict(Db.Category.ID).doUpdate()
+                        .set(Db.Category.PARENT_ID, parent)
+                        .set(Db.Category.NAME, c.name())
+                        .set(Db.Category.PATH, c.path())
+                        .set(Db.Category.LEAF, c.leaf())
+                        .set(Db.Category.RETIRED, false)
+                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
+                        .execute();
+            }
+            // by membership, not by timestamp: two imports at the same instant must still retire omissions
+            // one array parameter, not one bind per id: Allegro dumps have tens of thousands of categories
+            String[] imported = categories.stream().map(c -> c.id().value()).toArray(String[]::new);
+            int retired = tx.update(Db.Category.T)
+                    .set(Db.Category.RETIRED, true)
+                    .where(Db.Category.RETIRED.isFalse())
+                    .and(imported.length == 0 ? DSL.trueCondition() : Db.Category.ID.ne(DSL.all(imported)))
+                    .execute();
+            return new ImportStats(inserted, updated, retired);
+        });
+    }
+
+    @Override
+    public long count() {
+        return dsl.fetchCount(Db.Category.T);
+    }
+
+    @Override
+    public Optional<Set<String>> findVariantKeys(CategoryId id) {
+        return dsl.select(Db.VariantKeys.KEYS).from(Db.VariantKeys.T)
+                .where(Db.VariantKeys.CATEGORY_ID.eq(id.value()))
+                .fetchOptional(Db.VariantKeys.KEYS)
+                .map(Set::of);
+    }
+
+    @Override
+    public void setVariantKeys(CategoryId id, Set<String> keys) {
+        String[] sorted = keys.stream().sorted().toArray(String[]::new);
+        dsl.insertInto(Db.VariantKeys.T)
+                .set(Db.VariantKeys.CATEGORY_ID, id.value())
+                .set(Db.VariantKeys.KEYS, sorted)
+                .onConflict(Db.VariantKeys.CATEGORY_ID).doUpdate().set(Db.VariantKeys.KEYS, sorted)
+                .execute();
+    }
+
+    @Override
+    public void clearVariantKeys(CategoryId id) {
+        dsl.deleteFrom(Db.VariantKeys.T).where(Db.VariantKeys.CATEGORY_ID.eq(id.value())).execute();
+    }
+
+    private static Category toCategory(Record r) {
+        String parent = r.get(Db.Category.PARENT_ID);
+        return new Category(CategoryId.of(r.get(Db.Category.ID)), parent == null ? null : CategoryId.of(parent),
+                r.get(Db.Category.NAME), r.get(Db.Category.PATH), r.get(Db.Category.LEAF),
+                r.get(Db.Category.RETIRED));
+    }
+
+    // ---- category memory ----
+
+    @Override
+    public Optional<CategoryId> find(String identityKey) {
+        return dsl.select(Db.Memory.CATEGORY_ID).from(Db.Memory.T).where(Db.Memory.IDENTITY_KEY.eq(identityKey))
+                .fetchOptional(Db.Memory.CATEGORY_ID).map(CategoryId::of);
+    }
+
+    @Override
+    public void remember(String identityKey, CategoryId categoryId) {
+        dsl.insertInto(Db.Memory.T)
+                .set(Db.Memory.IDENTITY_KEY, identityKey)
+                .set(Db.Memory.CATEGORY_ID, categoryId.value())
+                .onConflict(Db.Memory.IDENTITY_KEY).doUpdate()
+                .set(Db.Memory.CATEGORY_ID, categoryId.value())
+                .set(Db.Memory.UPDATED_AT, DSL.currentOffsetDateTime())
+                .execute();
+    }
+
+    // ---- prompts ----
+
+    @Override
+    public List<Prompt> list() {
+        return dsl.select().from(Db.Prompt.T).orderBy(Db.Prompt.NAME).fetch(JooqCatalogRepositories::toPrompt);
+    }
+
+    @Override
+    public Optional<Prompt> findByName(String name) {
+        return dsl.select().from(Db.Prompt.T).where(Db.Prompt.NAME.eq(name))
+                .fetchOptional(JooqCatalogRepositories::toPrompt);
+    }
+
+    @Override
+    public Optional<Prompt> findDefault(LlmStage stage) {
+        return dsl.select().from(Db.Prompt.T)
+                .where(Db.Prompt.STAGE.eq(stage.name()).and(Db.Prompt.IS_DEFAULT.isTrue()))
+                .fetchOptional(JooqCatalogRepositories::toPrompt);
+    }
+
+    @Override
+    public void save(Prompt prompt) {
+        dsl.transaction(cfg -> {
+            DSLContext tx = DSL.using(cfg);
+            if (prompt.isDefault()) {
+                tx.update(Db.Prompt.T).set(Db.Prompt.IS_DEFAULT, false)
+                        .where(Db.Prompt.STAGE.eq(prompt.stage().name()).and(Db.Prompt.ID.ne(prompt.id())))
+                        .execute();
+            }
+            tx.insertInto(Db.Prompt.T)
+                    .set(Db.Prompt.ID, prompt.id())
+                    .set(Db.Prompt.NAME, prompt.name())
+                    .set(Db.Prompt.STAGE, prompt.stage().name())
+                    .set(Db.Prompt.IS_DEFAULT, prompt.isDefault())
+                    .onConflict(Db.Prompt.ID).doUpdate()
+                    .set(Db.Prompt.IS_DEFAULT, prompt.isDefault())
+                    .execute();
+        });
+    }
+
+    @Override
+    public Optional<PromptVersion> latestVersion(UUID promptId) {
+        return versionQuery().where(Db.PromptVersion.PROMPT_ID.eq(promptId))
+                .orderBy(Db.PromptVersion.VERSION.desc()).limit(1)
+                .fetchOptional(JooqCatalogRepositories::toVersion);
+    }
+
+    @Override
+    public Optional<PromptVersion> findVersion(UUID promptVersionId) {
+        return versionQuery().where(Db.PromptVersion.ID.eq(promptVersionId))
+                .fetchOptional(JooqCatalogRepositories::toVersion);
+    }
+
+    @Override
+    public List<PromptVersion> versions(UUID promptId) {
+        return versionQuery().where(Db.PromptVersion.PROMPT_ID.eq(promptId))
+                .orderBy(Db.PromptVersion.VERSION)
+                .fetch(JooqCatalogRepositories::toVersion);
+    }
+
+    private org.jooq.SelectOnConditionStep<Record> versionQuery() {
+        return dsl.select().from(Db.PromptVersion.T).join(Db.Prompt.T)
+                .on(Db.Prompt.ID.eq(Db.PromptVersion.PROMPT_ID));
+    }
+
+    @Override
+    public void saveVersion(PromptVersion version) {
+        try {
+            dsl.insertInto(Db.PromptVersion.T)
+                    .set(Db.PromptVersion.ID, version.id())
+                    .set(Db.PromptVersion.PROMPT_ID, version.promptId())
+                    .set(Db.PromptVersion.VERSION, version.version())
+                    .set(Db.PromptVersion.BODY, version.body())
+                    .set(Db.PromptVersion.CREATED_AT, Sql.ts(version.createdAt()))
+                    .execute();
+        } catch (DataAccessException e) {
+            if (Sql.isUniqueViolation(e)) {
+                throw new ConflictException("VERSION_CLASH", "version " + version.version() + " of prompt '"
+                        + version.promptName() + "' was written concurrently; retry", version.promptName(), e);
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public Optional<Prompt> findAssigned(CategoryId categoryId) {
+        return dsl.select().from(Db.Prompt.T).join(Db.CategoryPrompt.T)
+                .on(Db.CategoryPrompt.PROMPT_ID.eq(Db.Prompt.ID))
+                .where(Db.CategoryPrompt.CATEGORY_ID.eq(categoryId.value()))
+                .fetchOptional(JooqCatalogRepositories::toPrompt);
+    }
+
+    @Override
+    public void assign(CategoryId categoryId, UUID promptId) {
+        dsl.insertInto(Db.CategoryPrompt.T)
+                .set(Db.CategoryPrompt.CATEGORY_ID, categoryId.value())
+                .set(Db.CategoryPrompt.PROMPT_ID, promptId)
+                .onConflict(Db.CategoryPrompt.CATEGORY_ID).doUpdate().set(Db.CategoryPrompt.PROMPT_ID, promptId)
+                .execute();
+    }
+
+    @Override
+    public void unassign(CategoryId categoryId) {
+        dsl.deleteFrom(Db.CategoryPrompt.T).where(Db.CategoryPrompt.CATEGORY_ID.eq(categoryId.value())).execute();
+    }
+
+    private static Prompt toPrompt(Record r) {
+        return new Prompt(r.get(Db.Prompt.ID), r.get(Db.Prompt.NAME), LlmStage.valueOf(r.get(Db.Prompt.STAGE)),
+                r.get(Db.Prompt.IS_DEFAULT));
+    }
+
+    private static PromptVersion toVersion(Record r) {
+        return new PromptVersion(r.get(Db.PromptVersion.ID), r.get(Db.PromptVersion.PROMPT_ID),
+                r.get(Db.Prompt.NAME), r.get(Db.PromptVersion.VERSION), r.get(Db.PromptVersion.BODY),
+                Sql.instant(r.get(Db.PromptVersion.CREATED_AT)));
+    }
+}
