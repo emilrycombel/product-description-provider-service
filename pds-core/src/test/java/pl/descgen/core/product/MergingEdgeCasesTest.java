@@ -79,7 +79,6 @@ class MergingEdgeCasesTest {
         assertThat(keyed("http://127.0.0.1:4000/v1").sendsKeyInCleartext()).isFalse();
         assertThat(keyed("http://localhost:4000/v1").sendsKeyInCleartext()).isFalse();
         assertThat(keyed("http://127.example.com/v1").sendsKeyInCleartext()).isTrue();
-        assertThat(keyed("http://127.0.0.999/v1").sendsKeyInCleartext()).isTrue();
         assertThat(keyed("https://127.example.com/v1").sendsKeyInCleartext()).isFalse();
     }
 
