@@ -214,11 +214,28 @@ class JooqRepositoriesIT {
                 orphan.contentHash(), UUID.randomUUID(), "d@1", null, draft.title(), draft.sections(), draft.gpsr(),
                 List.of(), new GenerationInfo(Map.of(LlmStage.DESCRIPTION, "m"), true, false, 0), now);
 
+        assertThat(descriptions.nextVersion(unknown)).isEqualTo(1);
+        assertThat(descriptions.nextVersion("no-such-fingerprint")).isEqualTo(1);
         // foreign-key violations are failures, not version clashes
         assertThatThrownBy(() -> products.save(orphan))
                 .isInstanceOf(DataAccessException.class).isNotInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> descriptions.save(orphanDescription))
                 .isInstanceOf(DataAccessException.class).isNotInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void structuredDataMayHaveNoCategoryYet() {
+        JooqProductRepositories products = new JooqProductRepositories(dsl);
+        products.ensureExists(product, now);
+        UUID bundle = UUID.randomUUID();
+        products.save(bundle, product, List.of(new SourceBundle("s", "pl", List.of("t"), List.of(), List.of())), "h",
+                now);
+        StructuredData data = new StructuredData(UUID.randomUUID(), product, 1, bundle, null, List.of(), List.of(),
+                List.of(), List.of(), Map.of(), now);
+
+        products.save(data);
+
+        assertThat(products.findLatest(product)).contains(data);
     }
 
     @Test
