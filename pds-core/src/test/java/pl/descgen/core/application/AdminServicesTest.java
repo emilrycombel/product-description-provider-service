@@ -266,4 +266,20 @@ class AdminServicesTest {
                 URI.create("http://api.openai.com/v1"), null, Map.of(), Duration.ofSeconds(30), 4, 0);
         assertThatThrownBy(() -> world.llmAdmin.saveEndpoint(downgraded)).hasMessageContaining("unencrypted");
     }
+
+    @Test
+    void endpointsStoredBeforeTheRuleCannotSendKeysOverHttp() {
+        // stored directly, as an endpoint saved earlier or while the opt-in was on would be
+        world.endpoints.save(new LlmEndpoint("lmstudio", LlmProvider.LM_STUDIO,
+                URI.create("http://gpu-box.internal:1234/v1"), new ApiKey("sk-1"), Map.of(), Duration.ofSeconds(60),
+                2, 2));
+
+        assertThatThrownBy(() -> world.modelResolver.resolve(LlmStage.DESCRIPTION, ModelSelection.NONE))
+                .isInstanceOfSatisfying(ModelConfigurationException.class,
+                        e -> assertThat(e.code()).isEqualTo("API_KEY_OVER_HTTP"));
+        assertThatThrownBy(() -> world.llmAdmin.remoteModels("lmstudio")).hasMessageContaining("unencrypted");
+        assertThatThrownBy(() -> world.llmAdmin.probe("writer")).hasMessageContaining("unencrypted");
+        assertThat(new ModelResolver(world.models, world.endpoints, world.defaults, true)
+                .resolve(LlmStage.DESCRIPTION, ModelSelection.NONE).endpoint().name()).isEqualTo("lmstudio");
+    }
 }

@@ -278,7 +278,7 @@ public class AdminUiController {
             model.addAttribute("description", view);
             StructuredData described = structured.version(id, view.description().structuredDataVersion());
             model.addAttribute("preview", renderer.render(view.description().sections(),
-                    view.description().language(), displayUrls(described, gallery)));
+                    view.description().language(), displayUrls(described, view.galleryUrls())));
         } catch (DomainException e) {
             model.addAttribute("description", null);
         }

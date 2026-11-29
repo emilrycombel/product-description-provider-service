@@ -72,6 +72,15 @@ public final class LlmAdminService implements LlmAdministration {
         return toSave;
     }
 
+    /** The save-time rule again at use time, for endpoints stored before it or while it was relaxed. */
+    private LlmEndpoint usable(LlmEndpoint endpoint) {
+        if (endpoint.sendsKeyInCleartext() && !allowKeysOverPlainHttp) {
+            throw new InvalidInputException("API_KEY_OVER_HTTP", "endpoint '" + endpoint.name()
+                    + "' would send its API key unencrypted; switch it to https");
+        }
+        return endpoint;
+    }
+
     @Override
     public void deleteEndpoint(String name) {
         endpoint(name);
@@ -85,7 +94,7 @@ public final class LlmAdminService implements LlmAdministration {
 
     @Override
     public List<String> remoteModels(String endpointName) {
-        return llm.listRemoteModels(endpoint(endpointName));
+        return llm.listRemoteModels(usable(endpoint(endpointName)));
     }
 
     @Override
@@ -135,7 +144,7 @@ public final class LlmAdminService implements LlmAdministration {
     @Override
     public ProbeResult probe(String modelName) {
         LlmModel model = model(modelName);
-        return llm.probe(new ResolvedModel(model, endpoint(model.endpointName())));
+        return llm.probe(new ResolvedModel(model, usable(endpoint(model.endpointName()))));
     }
 
     @Override

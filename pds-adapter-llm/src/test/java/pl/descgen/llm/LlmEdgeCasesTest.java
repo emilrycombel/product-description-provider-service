@@ -15,13 +15,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import pl.descgen.core.common.InvalidInputException;
@@ -101,26 +111,54 @@ class LlmEdgeCasesTest {
     }
 
     @Test
-    void busyEndpointsFailTransiently(WireMockRuntimeInfo wm) throws Exception {
-        stubFor(post(urlEqualTo("/v1/chat/completions"))
-                .willReturn(okJson(completion("{\"texts\":[\"ok\"]}")).withFixedDelay(3000)));
-        LangChain4jGateway gateway = new LangChain4jGateway(Clock.systemUTC(), Duration.ofMillis(100));
-        ResolvedModel single = model(endpoint(wm.getHttpBaseUrl() + "/v1", 1), Set.of());
+    void busyEndpointsFailTransiently() throws Exception {
+        CountDownLatch received = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            // answers only when the test says so, so the first call provably holds the only permit
+            Thread serving = Thread.ofVirtual().start(() -> answerWhenReleased(server, received, release));
+            LangChain4jGateway gateway = new LangChain4jGateway(Clock.systemUTC(), Duration.ofMillis(100));
+            ResolvedModel single = model(endpoint("http://127.0.0.1:" + server.getLocalPort() + "/v1", 1), Set.of());
+            CompletableFuture<List<String>> first = CompletableFuture.supplyAsync(
+                    () -> gateway.polish(List.of("a"), "S", "pl-PL", single));
+            try {
+                assertThat(received.await(5, TimeUnit.SECONDS)).as("first request reached the server").isTrue();
 
-        CompletableFuture<List<String>> first = CompletableFuture.supplyAsync(
-                () -> gateway.polish(List.of("a"), "S", "pl-PL", single));
-        try {
-            // the first call holds the only permit once the server has its request; the delay holds the answer
-            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-            while (findAll(postRequestedFor(urlEqualTo("/v1/chat/completions"))).isEmpty()) {
-                assertThat(System.nanoTime()).as("first request reached the server").isLessThan(deadline);
-                Thread.sleep(20);
+                assertThatThrownBy(() -> gateway.polish(List.of("b"), "S", "pl-PL", single))
+                        .isInstanceOf(TransientFailureException.class).hasMessageContaining("busy");
+            } finally {
+                release.countDown();
+                assertThat(first.get(10, TimeUnit.SECONDS)).containsExactly("ok");
+                serving.join(Duration.ofSeconds(5));
             }
+        }
+    }
 
-            assertThatThrownBy(() -> gateway.polish(List.of("b"), "S", "pl-PL", single))
-                    .isInstanceOf(TransientFailureException.class).hasMessageContaining("busy");
-        } finally {
-            assertThat(first.get(10, TimeUnit.SECONDS)).containsExactly("ok");
+    private static void answerWhenReleased(ServerSocket server, CountDownLatch received, CountDownLatch release) {
+        try (Socket socket = server.accept()) {
+            BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(),
+                    StandardCharsets.UTF_8));
+            int length = 0;
+            for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine()) {
+                if (line.toLowerCase(Locale.ROOT).startsWith("content-length:")) {
+                    length = Integer.parseInt(line.substring(line.indexOf(':') + 1).strip());
+                }
+            }
+            if (in.skip(length) < 0) {
+                return;
+            }
+            received.countDown();
+            if (!release.await(10, TimeUnit.SECONDS)) {
+                return;
+            }
+            byte[] body = completion("{\"texts\":[\"ok\"]}").getBytes(StandardCharsets.UTF_8);
+            OutputStream out = socket.getOutputStream();
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+                    + "Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.write(body);
+            out.flush();
+        } catch (IOException | InterruptedException e) {
+            throw new IllegalStateException("test server failed", e);
         }
     }
 
@@ -195,13 +233,16 @@ class LlmEdgeCasesTest {
 
     @Test
     void probeNeedsAnAnswerThatFollowsTheSchema(WireMockRuntimeInfo wm) {
-        stubFor(post(urlEqualTo("/v1/chat/completions")).willReturn(okJson(completion("{}"))));
+        LangChain4jGateway gateway = new LangChain4jGateway(Clock.systemUTC(), Duration.ofSeconds(1));
+        ResolvedModel schema = model(endpoint(wm.getHttpBaseUrl() + "/v1", 1), Set.of(Capability.JSON_SCHEMA));
+        for (String answer : List.of("{}", "{\"texts\": []}", "{\"texts\": [1]}")) {
+            stubFor(post(urlEqualTo("/v1/chat/completions")).willReturn(okJson(completion(answer))));
 
-        ProbeResult probe = new LangChain4jGateway(Clock.systemUTC(), Duration.ofSeconds(1))
-                .probe(model(endpoint(wm.getHttpBaseUrl() + "/v1", 1), Set.of(Capability.JSON_SCHEMA)));
+            ProbeResult probe = gateway.probe(schema);
 
-        assertThat(probe.ok()).isTrue();
-        assertThat(probe.working()).isEmpty();
+            assertThat(probe.ok()).isTrue();
+            assertThat(probe.working()).as(answer).isEmpty();
+        }
     }
 
     @Test

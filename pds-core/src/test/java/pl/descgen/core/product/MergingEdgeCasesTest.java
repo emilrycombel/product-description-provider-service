@@ -32,6 +32,8 @@ class MergingEdgeCasesTest {
     @Test
     void modelIdentifiersKeepTheirDecimals() {
         assertThat(ValueNormalizer.normalize("AB1.0", null)).isNotEqualTo(ValueNormalizer.normalize("AB1", null));
+        assertThat(ValueNormalizer.normalize("AB-1.0", null)).isNotEqualTo(ValueNormalizer.normalize("AB-1", null));
+        assertThat(ValueNormalizer.normalize("size 2.0 cm", null)).isEqualTo("size 2cm");
         assertThat(ValueNormalizer.normalize("1.0", "mm")).isEqualTo(ValueNormalizer.normalize("1", "mm"));
         assertThat(ValueNormalizer.normalize("2,50 kg", null)).isEqualTo("2.50kg");
     }
@@ -70,6 +72,40 @@ class MergingEdgeCasesTest {
                 Map.of(), Duration.ofSeconds(5), 1, 0)).hasMessageContaining("must name a server");
         assertThat(new LlmEndpoint("x", LlmProvider.OPENAI_COMPATIBLE, URI.create("http://localhost:1234/v1"), null,
                 Map.of(), Duration.ofSeconds(5), 1, 0).baseUrl().getHost()).isEqualTo("localhost");
+    }
+
+    @Test
+    void onlyNumericLoopbackAddressesMayCarryKeysOverHttp() {
+        assertThat(keyed("http://127.0.0.1:4000/v1").sendsKeyInCleartext()).isFalse();
+        assertThat(keyed("http://localhost:4000/v1").sendsKeyInCleartext()).isFalse();
+        assertThat(keyed("http://127.example.com/v1").sendsKeyInCleartext()).isTrue();
+        assertThat(keyed("http://127.0.0.999/v1").sendsKeyInCleartext()).isTrue();
+        assertThat(keyed("https://127.example.com/v1").sendsKeyInCleartext()).isFalse();
+    }
+
+    private static LlmEndpoint keyed(String url) {
+        return new LlmEndpoint("x", LlmProvider.LITELLM, URI.create(url), new pl.descgen.core.llm.ApiKey("k"),
+                Map.of(), Duration.ofSeconds(5), 1, 0);
+    }
+
+    @Test
+    void olderVersionsGetGalleryUrlsByImageContent() {
+        StructuredData base = new CoreWorld().storeData("P", CoreWorld.GLASS, Map.of());
+        StructuredData v1 = new StructuredData(base.id(), base.externalId(), 1, base.sourceBundleId(),
+                base.categoryId(), base.facts(), List.of(), List.of(image("img-1", "A"), image("img-2", "B")),
+                List.of(), Map.of(), base.createdAt());
+        StructuredData v2 = new StructuredData(base.id(), base.externalId(), 2, base.sourceBundleId(),
+                base.categoryId(), base.facts(), List.of(), List.of(image("img-1", "B"), image("img-2", "A")),
+                List.of(), Map.of(), base.createdAt());
+        Map<String, String> stored = Map.of("img-1", "https://gallery/B.jpg", "img-2", "https://gallery/A.jpg");
+
+        assertThat(GalleryUrls.forVersion(v1, v2, stored))
+                .containsEntry("img-1", "https://gallery/A.jpg").containsEntry("img-2", "https://gallery/B.jpg");
+        assertThat(GalleryUrls.forVersion(v2, v2, stored)).isSameAs(stored);
+    }
+
+    private static ProductImage image(String id, String sha) {
+        return new ProductImage(id, sha, 0, 10, 10, List.of(), "image/jpeg", null);
     }
 
     @Test

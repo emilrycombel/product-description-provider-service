@@ -32,6 +32,7 @@ import pl.descgen.core.port.out.IdGenerator;
 import pl.descgen.core.port.out.LlmGateway;
 import pl.descgen.core.port.out.StructuredDataRepository;
 import pl.descgen.core.port.out.TemplateRepository;
+import pl.descgen.core.product.GalleryUrls;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
 import pl.descgen.core.prompt.EffectivePrompt;
@@ -97,7 +98,8 @@ public final class DescriptionJobHandler implements JobHandler {
                     "structured data v" + data.version() + " has no category; set one first");
         }
         EffectivePrompt prompt = prompts.resolve(LlmStage.DESCRIPTION, categoryId);
-        Map<String, String> galleryUrls = galleries.findAll(externalId);
+        StructuredData latest = structured.findLatest(externalId).orElse(data);
+        Map<String, String> galleryUrls = GalleryUrls.forVersion(data, latest, galleries.findAll(externalId));
         Set<String> keys = variantKeys.resolve(categoryId);
         Optional<String> fingerprint = request.templateMode() == TemplateMode.NONE
                 ? Optional.empty()

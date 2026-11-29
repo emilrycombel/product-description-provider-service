@@ -13,6 +13,7 @@ import pl.descgen.core.port.in.DescriptionView;
 import pl.descgen.core.port.out.DescriptionRepository;
 import pl.descgen.core.port.out.GalleryUrlRepository;
 import pl.descgen.core.port.out.StructuredDataRepository;
+import pl.descgen.core.product.GalleryUrls;
 import pl.descgen.core.product.StructuredData;
 
 /** Description use cases. A description is stale when the latest structured data hashes differently. */
@@ -64,6 +65,9 @@ public final class DescriptionService implements DescriptionUseCases {
         StructuredData latest = structured.findLatest(description.externalId())
                 .orElseThrow(() -> new IllegalStateException("description without structured data"));
         boolean stale = !latest.contentHash().equals(description.structuredDataHash());
-        return new DescriptionView(description, stale, latest.version(), galleries.findAll(description.externalId()));
+        StructuredData described = structured.findVersion(description.externalId(),
+                description.structuredDataVersion()).orElse(latest);
+        return new DescriptionView(description, stale, latest.version(),
+                GalleryUrls.forVersion(described, latest, galleries.findAll(description.externalId())));
     }
 }

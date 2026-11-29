@@ -23,12 +23,25 @@ public final class ModelResolver {
     private final LlmModelRepository models;
     private final LlmEndpointRepository endpoints;
     private final StageDefaultRepository defaults;
+    private final boolean allowKeysOverPlainHttp;
 
     public ModelResolver(LlmModelRepository models, LlmEndpointRepository endpoints,
             StageDefaultRepository defaults) {
+        this(models, endpoints, defaults, false);
+    }
+
+    /**
+     * Resolver.
+     *
+     * @param allowKeysOverPlainHttp same switch as in LlmAdminService; checked again at use time so
+     *                               endpoints stored earlier, or while it was on, cannot leak keys
+     */
+    public ModelResolver(LlmModelRepository models, LlmEndpointRepository endpoints,
+            StageDefaultRepository defaults, boolean allowKeysOverPlainHttp) {
         this.models = models;
         this.endpoints = endpoints;
         this.defaults = defaults;
+        this.allowKeysOverPlainHttp = allowKeysOverPlainHttp;
     }
 
     public ResolvedModel resolve(LlmStage stage, ModelSelection selection) {
@@ -49,6 +62,10 @@ public final class ModelResolver {
         LlmEndpoint endpoint = endpoints.find(model.endpointName())
                 .orElseThrow(() -> new ModelConfigurationException("ENDPOINT_NOT_FOUND",
                         "endpoint '" + model.endpointName() + "' of model '" + name + "' does not exist"));
+        if (endpoint.sendsKeyInCleartext() && !allowKeysOverPlainHttp) {
+            throw new ModelConfigurationException("API_KEY_OVER_HTTP", "endpoint '" + endpoint.name()
+                    + "' would send its API key unencrypted; switch it to https");
+        }
         return new ResolvedModel(model, endpoint);
     }
 

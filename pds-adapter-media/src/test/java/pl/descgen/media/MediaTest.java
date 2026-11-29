@@ -257,8 +257,11 @@ class MediaTest {
             SafeImageFetcher quick = new SafeImageFetcher(new SafeImageFetcher.Settings(1_000_000,
                     Duration.ofMillis(500), true));
 
+            long start = System.nanoTime();
             assertThatThrownBy(() -> quick.fetch(URI.create("http://127.0.0.1:" + server.getLocalPort() + "/x.png")))
                     .isInstanceOf(TransientFailureException.class).hasMessageContaining("exceeded");
+            // well before the server's own 5 s: the watchdog, not the server, ended the read
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(3));
             serving.interrupt();
         }
     }

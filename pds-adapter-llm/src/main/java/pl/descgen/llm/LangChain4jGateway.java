@@ -179,9 +179,17 @@ public final class LangChain4jGateway implements LlmGateway {
     @SuppressWarnings("PMD.AvoidCatchingGenericException")
     private boolean tryCall(ResolvedModel model, List<Content> content, JsonSchema schema) {
         try {
-            // the answer must follow the schema, not merely be JSON
-            return !ModelOutput.polished(call("probe", model, "You answer with JSON only.", content, schema))
-                    .isEmpty();
+            // the answer must follow the schema, not merely be JSON: a non-empty array of strings
+            JsonNode texts = call("probe", model, "You answer with JSON only.", content, schema).get("texts");
+            if (texts == null || !texts.isArray() || texts.isEmpty()) {
+                return false;
+            }
+            for (JsonNode text : texts) {
+                if (!text.isString()) {
+                    return false;
+                }
+            }
+            return true;
         } catch (RuntimeException e) {
             return false;
         }

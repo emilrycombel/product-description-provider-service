@@ -139,8 +139,8 @@ public class PdsConfiguration {
 
     @Bean
     ModelResolver modelResolver(JooqLlmModelRepository models, JooqLlmEndpointRepository endpoints,
-            JooqStageDefaultRepository defaults) {
-        return new ModelResolver(models, endpoints, defaults);
+            JooqStageDefaultRepository defaults, PdsProperties properties) {
+        return new ModelResolver(models, endpoints, defaults, properties.llm().allowApiKeysOverHttp());
     }
 
     @Bean

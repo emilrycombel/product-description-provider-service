@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.Names;
@@ -31,6 +32,8 @@ public record LlmEndpoint(
         Duration timeout,
         int maxConcurrency,
         int version) {
+
+    private static final Pattern IPV4_LOOPBACK = Pattern.compile("127(?:\\.(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}");
 
     public LlmEndpoint {
         Names.requireValid("endpoint", name);
@@ -71,7 +74,8 @@ public record LlmEndpoint(
             return false;
         }
         String h = host.toLowerCase(Locale.ROOT);
-        return "localhost".equals(h) || h.endsWith(".localhost") || h.startsWith("127.")
+        // numeric 127.x.y.z only: a name such as 127.example.com can point anywhere
+        return "localhost".equals(h) || h.endsWith(".localhost") || IPV4_LOOPBACK.matcher(h).matches()
                 || "[::1]".equals(h) || "::1".equals(h);
     }
 
