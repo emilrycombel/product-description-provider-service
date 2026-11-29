@@ -8,10 +8,6 @@
     <property name="severity" value="warning"/>
     <property name="fileExtensions" value="java"/>
 
-    <module name="SuppressionFilter">
-        <property name="file" value="${config_loc}/suppressions.xml"/>
-        <property name="optional" value="true"/>
-    </module>
     <module name="FileTabCharacter"/>
     <module name="NewlineAtEndOfFile"/>
     <module name="LineLength">
