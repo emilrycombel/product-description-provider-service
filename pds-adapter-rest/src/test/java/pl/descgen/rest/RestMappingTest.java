@@ -23,7 +23,6 @@ import pl.descgen.core.job.JobType;
 import pl.descgen.core.llm.Capability;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmModel;
-import pl.descgen.core.llm.LlmProvider;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.port.in.DescriptionView;
 import pl.descgen.core.product.ImageAnalysis;
