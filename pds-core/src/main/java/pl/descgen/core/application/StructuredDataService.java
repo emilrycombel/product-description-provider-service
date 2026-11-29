@@ -86,8 +86,8 @@ public final class StructuredDataService implements StructuredDataUseCases {
             }
         }
         facts.sort((a, b) -> a.key().compareTo(b.key()));
-        StructuredData next = current.withFacts(ids.newId(), structured.nextVersion(externalId), facts,
-                clock.instant());
+        // base + 1, not nextVersion(): a correction that raced another one clashes instead of overwriting it
+        StructuredData next = current.withFacts(ids.newId(), current.version() + 1, facts, clock.instant());
         structured.save(next);
         return next;
     }
@@ -110,7 +110,7 @@ public final class StructuredDataService implements StructuredDataUseCases {
     public StructuredData setCategory(ExternalId externalId, CategoryId categoryId) {
         assigner.manual(categoryId);
         StructuredData current = latest(externalId);
-        StructuredData next = current.withCategory(ids.newId(), structured.nextVersion(externalId), categoryId,
+        StructuredData next = current.withCategory(ids.newId(), current.version() + 1, categoryId,
                 clock.instant());
         structured.save(next);
         Optional<String> type = current.firstValue(FactKeys.PRODUCT_TYPE);

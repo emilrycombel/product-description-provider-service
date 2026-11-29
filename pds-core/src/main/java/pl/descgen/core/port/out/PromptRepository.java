@@ -26,6 +26,10 @@ public interface PromptRepository {
 
     List<PromptVersion> versions(UUID promptId);
 
+    /**
+     * Stores a new version. A version number that already exists for the prompt raises a
+     * ConflictException, so of two concurrent edits the second fails and can be retried.
+     */
     void saveVersion(PromptVersion version);
 
     /** Prompt assigned directly to the category (not inherited). */

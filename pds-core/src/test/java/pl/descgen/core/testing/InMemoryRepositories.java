@@ -83,7 +83,8 @@ public final class InMemoryRepositories {
 
         @Override
         public int nextVersion(ExternalId externalId) {
-            return (int) all.stream().filter(d -> d.externalId().equals(externalId)).count() + 1;
+            return all.stream().filter(d -> d.externalId().equals(externalId))
+                    .mapToInt(StructuredData::version).max().orElse(0) + 1;
         }
 
         @Override
@@ -117,11 +118,15 @@ public final class InMemoryRepositories {
 
         @Override
         public int nextVersion(ExternalId externalId) {
-            return (int) all.stream().filter(d -> d.externalId().equals(externalId)).count() + 1;
+            return all.stream().filter(d -> d.externalId().equals(externalId))
+                    .mapToInt(Description::version).max().orElse(0) + 1;
         }
 
         @Override
         public void save(Description description) {
+            if (findVersion(description.externalId(), description.version()).isPresent()) {
+                throw new ConflictException("VERSION_CLASH", "version exists", null);
+            }
             all.add(description);
         }
 
@@ -150,6 +155,11 @@ public final class InMemoryRepositories {
         public Map<String, String> findAll(ExternalId externalId) {
             return Map.copyOf(urls.getOrDefault(externalId, Map.of()));
         }
+
+        @Override
+        public void replaceAll(ExternalId externalId, Map<String, String> galleryUrls) {
+            urls.put(externalId, new LinkedHashMap<>(galleryUrls));
+        }
     }
 
     /** Templates. */
@@ -164,7 +174,8 @@ public final class InMemoryRepositories {
 
         @Override
         public int nextVersion(String fingerprint) {
-            return (int) byId.values().stream().filter(t -> t.fingerprint().equals(fingerprint)).count() + 1;
+            return byId.values().stream().filter(t -> t.fingerprint().equals(fingerprint))
+                    .mapToInt(CollectionTemplate::version).max().orElse(0) + 1;
         }
 
         @Override
@@ -234,6 +245,10 @@ public final class InMemoryRepositories {
 
         @Override
         public void saveVersion(PromptVersion version) {
+            if (versions.stream().anyMatch(v -> v.promptId().equals(version.promptId())
+                    && v.version() == version.version())) {
+                throw new ConflictException("VERSION_CLASH", "prompt version exists", null);
+            }
             versions.add(version);
         }
 
@@ -282,11 +297,16 @@ public final class InMemoryRepositories {
         @Override
         public List<Category> searchCandidates(String query, int limit) {
             Set<String> words = new HashSet<>(List.of(query.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")));
-            return byId.values().stream()
-                    .filter(Category::assignable)
-                    .filter(c -> words.stream().anyMatch(w -> w.length() > 2
-                            && c.path().toLowerCase(Locale.ROOT).contains(w)))
+            words.removeIf(w -> w.length() <= 2);
+            // like the trigram search: best matches first, then the limit
+            Map<Category, Long> scores = new LinkedHashMap<>();
+            byId.values().stream().filter(Category::assignable).forEach(c -> scores.put(c, words.stream()
+                    .filter(w -> c.path().toLowerCase(Locale.ROOT).contains(w)).count()));
+            return scores.entrySet().stream()
+                    .filter(e -> e.getValue() > 0)
+                    .sorted(Map.Entry.<Category, Long>comparingByValue().reversed())
                     .limit(limit)
+                    .map(Map.Entry::getKey)
                     .toList();
         }
 

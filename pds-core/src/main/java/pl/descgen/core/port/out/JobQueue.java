@@ -23,12 +23,18 @@ public interface JobQueue {
     /** Atomically marks the next due job RUNNING, increments attempts and returns it. */
     Optional<Job> claimNext(Instant now);
 
-    void succeed(UUID jobId, String resultRef, Instant now);
+    /*
+     * The completion methods take the claim returned by claimNext. They apply only while the job is
+     * still RUNNING under that claim (same attempt number) and return false otherwise, so a worker
+     * whose job was requeued as stale and claimed again cannot overwrite the newer attempt.
+     */
+
+    boolean succeed(Job claim, String resultRef, Instant now);
 
     /** Back to QUEUED, not before {@code runAfter}. */
-    void retry(UUID jobId, JobError error, Instant runAfter);
+    boolean retry(Job claim, JobError error, Instant runAfter);
 
-    void fail(UUID jobId, JobError error, Instant now);
+    boolean fail(Job claim, JobError error, Instant now);
 
     /** RUNNING jobs whose worker died (started before {@code staleBefore}) go back to QUEUED. */
     int requeueStale(Instant staleBefore);

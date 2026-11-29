@@ -10,12 +10,13 @@ import java.util.regex.Pattern;
  */
 public record ExternalId(String value) {
 
-    private static final Pattern FORMAT = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
+    /** Dots-only ids ("." and "..") are refused: path normalisation would change the URLs built from them. */
+    private static final Pattern FORMAT = Pattern.compile("(?!\\.+$)[A-Za-z0-9._:-]{1,128}");
 
     public ExternalId {
         Objects.requireNonNull(value, "value");
         if (!FORMAT.matcher(value).matches()) {
-            throw new InvalidInputException("externalId must match [A-Za-z0-9._:-]{1,128}");
+            throw new InvalidInputException("externalId must match [A-Za-z0-9._:-]{1,128} and not be only dots");
         }
     }
 

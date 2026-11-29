@@ -45,7 +45,16 @@ public final class JobSubmitter {
             return JobTicket.of(done.get(), true);
         }
         Job job = Job.queued(ids.newId(), type, externalId, hash, request, clock.instant());
-        queue.enqueue(job);
+        try {
+            queue.enqueue(job);
+        } catch (ConflictException e) {
+            // an identical request won the race between the check above and the insert
+            Optional<Job> winner = queue.findActive(externalId, type);
+            if (winner.isPresent() && winner.get().requestHash().equals(hash)) {
+                return JobTicket.of(winner.get(), true);
+            }
+            throw e;
+        }
         return JobTicket.of(job, false);
     }
 }
