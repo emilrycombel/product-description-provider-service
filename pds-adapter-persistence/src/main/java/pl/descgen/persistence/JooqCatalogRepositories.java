@@ -114,10 +114,13 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
                         .set(Db.Category.IMPORTED_AT, Sql.ts(now))
                         .execute();
             }
+            // by membership, not by timestamp: two imports at the same instant must still retire omissions
+            // one array parameter, not one bind per id: Allegro dumps have tens of thousands of categories
+            String[] imported = categories.stream().map(c -> c.id().value()).toArray(String[]::new);
             int retired = tx.update(Db.Category.T)
                     .set(Db.Category.RETIRED, true)
                     .where(Db.Category.RETIRED.isFalse())
-                    .and(Db.Category.IMPORTED_AT.lt(Sql.ts(now)))
+                    .and(imported.length == 0 ? DSL.trueCondition() : Db.Category.ID.ne(DSL.all(imported)))
                     .execute();
             return new ImportStats(inserted, updated, retired);
         });

@@ -122,6 +122,11 @@ class JooqRepositoriesIT {
         catalog.remember("spigen||glass", CategoryId.of("3"));
         catalog.remember("spigen||glass", CategoryId.of("9"));
         assertThat(catalog.find("spigen||glass")).contains(CategoryId.of("9"));
+        // a second import at the same instant still retires what it leaves out
+        catalog.replaceAll(List.of(new Category(CategoryId.of("1"), null, "Elektronika", "Elektronika", false,
+                false)), now.plusSeconds(60));
+        assertThat(catalog.find(CategoryId.of("9")).orElseThrow().retired()).isTrue();
+        assertThat(catalog.find(CategoryId.of("1")).orElseThrow().retired()).isFalse();
     }
 
     @Test
@@ -182,7 +187,9 @@ class JooqRepositoriesIT {
         assertThat(products.findAll(product)).containsEntry("img-1", "https://a/2.jpg");
         products.replaceAll(product, Map.of("img-2", "https://a/3.jpg"));
         assertThat(products.findAll(product)).containsExactly(Map.entry("img-2", "https://a/3.jpg"));
-        assertThatThrownBy(() -> products.save(data)).isInstanceOf(ConflictException.class);
+        // another row (new id) for the same product and version: the unique version index, not the key, refuses it
+        StructuredData concurrent = data.withFacts(UUID.randomUUID(), data.version(), data.facts(), now);
+        assertThatThrownBy(() -> products.save(concurrent)).isInstanceOf(ConflictException.class);
 
         DescriptionDraft draft = CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457");
         CollectionTemplate template = new CollectionTemplate(UUID.randomUUID(), "fp", 1, CategoryId.of("3"),
@@ -203,7 +210,12 @@ class JooqRepositoriesIT {
         assertThat(descriptions.findActive("fp")).isEmpty();
         assertThat(descriptions.find(template.id()).orElseThrow().retired()).isTrue();
         assertThat(descriptions.list(10, 0)).hasSize(1);
-        assertThatThrownBy(() -> descriptions.save(description)).isInstanceOf(ConflictException.class);
+        Description concurrentDescription = new Description(UUID.randomUUID(), description.externalId(),
+                description.version(), description.language(), description.structuredDataId(),
+                description.structuredDataVersion(), description.structuredDataHash(), description.promptVersionId(),
+                description.promptLabel(), null, description.title(), description.sections(), description.gpsr(),
+                description.warnings(), description.generation(), now);
+        assertThatThrownBy(() -> descriptions.save(concurrentDescription)).isInstanceOf(ConflictException.class);
     }
 
     @Test
@@ -246,7 +258,8 @@ class JooqRepositoriesIT {
     void endpointsWithoutApiKeysAreStoredAsSuch() {
         JooqLlmEndpointRepository endpoints = new JooqLlmEndpointRepository(dsl,
                 new AesGcmSecretCipher(Base64.getEncoder().encodeToString(new byte[32])));
-        LlmEndpoint local = new LlmEndpoint("local", LlmProvider.LM_STUDIO, URI.create("http://lmstudio.internal:1234/v1"),
+        LlmEndpoint local = new LlmEndpoint("local", LlmProvider.LM_STUDIO,
+                URI.create("http://lmstudio.internal:1234/v1"),
                 null, Map.of(), Duration.ofSeconds(5), 1, 0);
 
         endpoints.save(local);
