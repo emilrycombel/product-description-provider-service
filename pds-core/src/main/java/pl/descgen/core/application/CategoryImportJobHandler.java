@@ -43,11 +43,7 @@ public final class CategoryImportJobHandler implements JobHandler {
         }
         CategoryTreeBuilder.Result tree;
         try {
-            List<CategoryRecord> records = read(request.stagedFile());
-            if (records.isEmpty()) {
-                throw new InvalidInputException("CATEGORY_DUMP_INVALID", "the dump contains no categories");
-            }
-            tree = builder.build(records);
+            tree = builder.build(read(request.stagedFile()));
         } catch (InvalidInputException e) {
             // the dump itself is bad: no retry will succeed, so the upload is not kept
             staging.delete(request.stagedFile());
@@ -60,10 +56,15 @@ public final class CategoryImportJobHandler implements JobHandler {
     }
 
     private List<CategoryRecord> read(String stagedFile) {
+        List<CategoryRecord> records;
         try (InputStream in = staging.open(stagedFile)) {
-            return reader.read(in);
+            records = reader.read(in);
         } catch (IOException e) {
             throw new InvalidInputException("CATEGORY_DUMP_INVALID", "cannot read the dump: " + e.getMessage(), e);
         }
+        if (records.isEmpty()) {
+            throw new InvalidInputException("CATEGORY_DUMP_INVALID", "the dump contains no categories");
+        }
+        return records;
     }
 }
