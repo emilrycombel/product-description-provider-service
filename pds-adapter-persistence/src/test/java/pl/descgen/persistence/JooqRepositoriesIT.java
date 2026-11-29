@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
+import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -199,6 +200,37 @@ class JooqRepositoriesIT {
         assertThat(descriptions.find(template.id()).orElseThrow().retired()).isTrue();
         assertThat(descriptions.list(10, 0)).hasSize(1);
         assertThatThrownBy(() -> descriptions.save(description)).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void otherDatabaseErrorsAreNotReportedAsConflicts() {
+        JooqProductRepositories products = new JooqProductRepositories(dsl);
+        JooqDescriptionRepositories descriptions = new JooqDescriptionRepositories(dsl);
+        ExternalId unknown = ExternalId.of("UNKNOWN");
+        StructuredData orphan = new StructuredData(UUID.randomUUID(), unknown, 1, UUID.randomUUID(),
+                CategoryId.of("3"), List.of(), List.of(), List.of(), List.of(), Map.of(), now);
+        DescriptionDraft draft = CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457");
+        Description orphanDescription = new Description(UUID.randomUUID(), unknown, 1, "pl-PL", orphan.id(), 1,
+                orphan.contentHash(), UUID.randomUUID(), "d@1", null, draft.title(), draft.sections(), draft.gpsr(),
+                List.of(), new GenerationInfo(Map.of(LlmStage.DESCRIPTION, "m"), true, false, 0), now);
+
+        // foreign-key violations are failures, not version clashes
+        assertThatThrownBy(() -> products.save(orphan))
+                .isInstanceOf(DataAccessException.class).isNotInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> descriptions.save(orphanDescription))
+                .isInstanceOf(DataAccessException.class).isNotInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void endpointsWithoutApiKeysAreStoredAsSuch() {
+        JooqLlmEndpointRepository endpoints = new JooqLlmEndpointRepository(dsl,
+                new AesGcmSecretCipher(Base64.getEncoder().encodeToString(new byte[32])));
+        LlmEndpoint local = new LlmEndpoint("local", LlmProvider.LM_STUDIO, URI.create("http://lmstudio.internal:1234/v1"),
+                null, Map.of(), Duration.ofSeconds(5), 1, 0);
+
+        endpoints.save(local);
+
+        assertThat(endpoints.find("local")).contains(local);
     }
 
     @Test
