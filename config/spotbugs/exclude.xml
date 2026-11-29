@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter
+        xmlns="https://github.com/spotbugs/filter/3.0.0"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/3.1.0/spotbugs/etc/findbugsfilter.xsd">
+    <!-- Generated jOOQ code. -->
+    <Match>
+        <Package name="~pl\.descgen\.persistence\.generated.*"/>
+    </Match>
+    <!-- Records expose immutable copies (List.copyOf / Map.copyOf); SpotBugs cannot see that through the
+         canonical constructor, so these two patterns are false positives on record accessors. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+        <Class name="~pl\.descgen\..*"/>
+        <Or>
+            <Method name="~[a-z][A-Za-z]*"/>
+            <Method name="&lt;init&gt;"/>
+        </Or>
+    </Match>
+    <!-- Spring beans are created once by the container; constructor exceptions are intended. -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+    <!-- Case-folding here compares ASCII protocol tokens (URI schemes and hosts, enum-like JSON values) with
+         Locale.ROOT; no security decision depends on Unicode normalisation. -->
+    <Match>
+        <Bug pattern="IMPROPER_UNICODE"/>
+        <Or>
+            <Class name="pl.descgen.media.SafeImageFetcher"/>
+            <Class name="pl.descgen.llm.ModelOutput"/>
+            <Class name="pl.descgen.core.description.HtmlPolicy"/>
+        </Or>
+    </Match>
+    <!-- Adapters translate library failures into domain exceptions at the boundary by design. -->
+    <Match>
+        <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION"/>
+        <Class name="pl.descgen.llm.LangChain4jGateway"/>
+    </Match>
+    <!-- FindSecBugs marks every Spring endpoint for manual review. This is an internal service without
+         authentication by design (see README); inputs are validated in the core. -->
+    <Match>
+        <Bug pattern="SPRING_ENDPOINT"/>
+    </Match>
+    <!-- Only the stage enum and prompt names defined in code are logged here. -->
+    <Match>
+        <Bug pattern="CRLF_INJECTION_LOGS"/>
+        <Or>
+            <Class name="pl.descgen.bootstrap.DefaultPromptSeeder"/>
+            <!-- job ids are UUIDs -->
+            <Class name="pl.descgen.core.application.JobRunner"/>
+        </Or>
+    </Match>
+    <!-- The request hash is an idempotency key, not a secret; timing reveals nothing. -->
+    <Match>
+        <Bug pattern="UNSAFE_HASH_EQUALS"/>
+        <Class name="pl.descgen.core.application.JobSubmitter"/>
+    </Match>
+</FindBugsFilter>

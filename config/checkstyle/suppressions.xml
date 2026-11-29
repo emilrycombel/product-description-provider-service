@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+        "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+        "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<suppressions>
+    <suppress files="[\\/]generated-sources[\\/]" checks=".*"/>
+    <!-- Test method names describe behaviour and may use underscores; tests may be long. -->
+    <suppress files="[\\/]src[\\/]test[\\/]" checks="MethodName|MethodLength|MissingJavadocType"/>
+    <!-- Test fixtures expose their state as fields on purpose. -->
+    <suppress files="[\\/]src[\\/]test[\\/]" checks="VisibilityModifier"/>
+    <!-- Spring needs a constructible application class and wiring methods take many beans. -->
+    <suppress files="PdsApplication\.java" checks="HideUtilityClassConstructor"/>
+    <suppress files="PdsConfiguration\.java" checks="ParameterNumber"/>
+    <!-- Canned model responses in the end-to-end test are kept verbatim. -->
+    <suppress files="ProductDescriptionFlowIT\.java" checks="LineLength"/>
+</suppressions>
