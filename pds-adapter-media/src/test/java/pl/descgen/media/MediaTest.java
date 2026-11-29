@@ -124,6 +124,11 @@ class MediaTest {
         assertThatThrownBy(() -> fetcher.fromBase64("!!!", "image/png")).hasMessageContaining("base64");
         assertThatThrownBy(() -> fetcher.fromBase64(Base64.getEncoder().encodeToString(new byte[5]), "image/png"))
                 .hasMessageContaining("exceeds");
+        // far too long to be within the limit: refused before decoding
+        assertThatThrownBy(() -> fetcher.fromBase64(Base64.getEncoder().encodeToString(new byte[90]), "image/png"))
+                .hasMessageContaining("exceeds");
+        assertThatThrownBy(() -> fetcher.fromBase64(" \n", "image/png")).hasMessageContaining("empty");
+        assertThat(fetcher.fromBase64("AQ\nID", "image/png").bytes()).containsExactly(1, 2, 3);
     }
 
     @Test
