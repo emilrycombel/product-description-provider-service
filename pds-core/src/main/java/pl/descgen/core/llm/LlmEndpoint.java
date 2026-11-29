@@ -65,6 +65,7 @@ public record LlmEndpoint(
         return apiKey != null && "http".equals(baseUrl.getScheme()) && !isLoopback(baseUrl.getHost());
     }
 
+    @SuppressWarnings("PMD.AvoidUsingHardCodedIP") // the loopback addresses are the rule itself
     private static boolean isLoopback(@Nullable String host) {
         if (host == null) {
             return false;
