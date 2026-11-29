@@ -123,7 +123,7 @@ public final class FactMerger {
     private static Map<String, Candidate> groupByValue(List<ExtractedFact> group) {
         Map<String, Candidate> byValue = new LinkedHashMap<>();
         for (ExtractedFact f : group) {
-            String normalized = ValueNormalizer.normalize(f.value(), f.unit());
+            String normalized = ValueNormalizer.normalize(f.key(), f.value(), f.unit());
             byValue.computeIfAbsent(normalized, n -> new Candidate(f.value(), f.unit())).add(f);
         }
         return byValue;

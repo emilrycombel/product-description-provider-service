@@ -1,6 +1,7 @@
 package pl.descgen.core.product;
 
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +22,20 @@ public final class ValueNormalizer {
     private static final Pattern TRAILING_ZERO = Pattern.compile("([-+]?\\d+)\\.0+([\\p{L}%°\"]*)");
 
     private ValueNormalizer() {
+    }
+
+    /** Keys whose values are names, not quantities: "9.0H" as a model must not equal "9H". */
+    static final Set<String> IDENTIFIER_KEYS = Set.of(FactKeys.MODEL, FactKeys.SERIES, FactKeys.SKU, FactKeys.EAN,
+            FactKeys.NAME, FactKeys.COMPATIBLE_MODELS);
+
+    /** Comparison key for a value of the given fact; identifier facts keep their numbers as written. */
+    public static String normalize(String key, String value, @Nullable String unit) {
+        return IDENTIFIER_KEYS.contains(key) ? normalizeText(value, unit) : normalize(value, unit);
+    }
+
+    private static String normalizeText(String value, @Nullable String unit) {
+        String combined = unit == null || unit.isBlank() ? value : value + " " + unit;
+        return WHITESPACE.matcher(combined.strip().toLowerCase(Locale.ROOT)).replaceAll(" ");
     }
 
     public static String normalize(String value, @Nullable String unit) {

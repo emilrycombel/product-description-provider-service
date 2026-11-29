@@ -163,6 +163,31 @@ class RestApiTest {
     }
 
     @Test
+    void olderDescriptionsRenderTheirOwnImagesAfterAReorder() throws Exception {
+        storeGlassWithImage();
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457").withSections(List.of(
+                new DescriptionSection("feature.hardness", SectionKind.FEATURE, "hardness",
+                        List.of(new DescriptionItem.Text("<p>9H</p>"), new DescriptionItem.Image("img-1")),
+                        List.of("hardness")))));
+        mvc.perform(put("/api/v1/products/GLASS-1/description").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"polish\": false, \"templateMode\": \"none\"}")).andExpect(status().isAccepted());
+        world.runner.runNext();
+        StructuredData v1 = world.structured.findVersion(ExternalId.of("GLASS-1"), 1).orElseThrow();
+        world.structured.save(new StructuredData(java.util.UUID.randomUUID(), v1.externalId(), 2,
+                v1.sourceBundleId(), v1.categoryId(), v1.facts(), List.of(), List.of(
+                        new ProductImage("img-1", "new", 0, 10, 10, List.of(), "image/jpeg", null),
+                        new ProductImage("img-2", "h", 0, 10, 10, List.of(), "image/jpeg", null)),
+                List.of(), Map.of(), v1.createdAt()));
+        world.galleries.set(ExternalId.of("GLASS-1"), "img-1", "https://a.allegroimg.com/new.jpg");
+        world.galleries.set(ExternalId.of("GLASS-1"), "img-2", "https://a.allegroimg.com/h.jpg");
+
+        // the description was written from v1, whose img-1 is the photo now stored as img-2
+        mvc.perform(get("/api/v1/products/GLASS-1/description?format=allegro"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sections[0].items[1].url").value("https://a.allegroimg.com/h.jpg"));
+    }
+
+    @Test
     void llmAdministration() throws Exception {
         mvc.perform(put("/api/v1/llm-endpoints/litellm").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"provider\": \"litellm\", \"apiKey\": \"sk-1\", \"maxConcurrency\": 3}"))

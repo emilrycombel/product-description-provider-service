@@ -35,6 +35,12 @@ class MergingEdgeCasesTest {
         assertThat(ValueNormalizer.normalize("AB-1.0", null)).isNotEqualTo(ValueNormalizer.normalize("AB-1", null));
         assertThat(ValueNormalizer.normalize("AB 1.0", null)).isNotEqualTo(ValueNormalizer.normalize("AB 1", null));
         assertThat(ValueNormalizer.normalize("-2.0 °C", null)).isEqualTo("-2°c");
+        // a quantity loses its zeros, the same text as a model name does not
+        assertThat(ValueNormalizer.normalize("hardness", "9.0H", null)).isEqualTo("9h");
+        assertThat(ValueNormalizer.normalize("model", "9.0H", null))
+                .isNotEqualTo(ValueNormalizer.normalize("model", "9H", null));
+        // text around a number is left alone: no partial rewrite inside a phrase
+        assertThat(ValueNormalizer.normalize("size 2.0 cm", null)).isEqualTo("size 2.0cm");
         assertThat(ValueNormalizer.normalize("1.0", "mm")).isEqualTo(ValueNormalizer.normalize("1", "mm"));
         assertThat(ValueNormalizer.normalize("2,50 kg", null)).isEqualTo("2.50kg");
     }
