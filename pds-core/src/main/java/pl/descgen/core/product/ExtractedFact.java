@@ -23,7 +23,7 @@ public record ExtractedFact(String key, String value, @Nullable String unit, Fac
         if (key.isBlank() || value.isBlank()) {
             throw new InvalidInputException("fact key and value must not be blank");
         }
-        if (confidence < 0.0 || confidence > 1.0) {
+        if (!(confidence >= 0.0 && confidence <= 1.0)) { // also rejects NaN
             throw new InvalidInputException("confidence must be between 0 and 1");
         }
         key = key.strip();

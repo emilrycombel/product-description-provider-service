@@ -32,8 +32,8 @@ public final class Fingerprinter {
             if (variantKeys.contains(fact.key()) || VariantKeys.ALWAYS_EXCLUDED.contains(fact.key())) {
                 continue;
             }
-            canonical.append(fact.key()).append('=').append(String.join("\u001f", fact.values()))
-                    .append(fact.unit() == null ? "" : "|" + fact.unit()).append('\n');
+            // sorted: siblings whose suppliers listed the same values in another order still match
+            Hashing.fact(canonical, fact.key(), fact.values().stream().sorted().toList(), fact.unit());
         }
         return Optional.of("sha256:" + Hashing.sha256Hex(canonical.toString()));
     }
