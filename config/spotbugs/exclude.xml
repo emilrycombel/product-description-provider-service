@@ -28,6 +28,7 @@
         <Or>
             <Class name="pl.descgen.media.SafeImageFetcher"/>
             <Class name="pl.descgen.llm.ModelOutput"/>
+            <Class name="pl.descgen.core.description.HtmlPolicy"/>
         </Or>
     </Match>
     <!-- Adapters translate library failures into domain exceptions at the boundary by design. -->
@@ -43,6 +44,15 @@
     <!-- Only the stage enum and prompt names defined in code are logged here. -->
     <Match>
         <Bug pattern="CRLF_INJECTION_LOGS"/>
-        <Class name="pl.descgen.bootstrap.DefaultPromptSeeder"/>
+        <Or>
+            <Class name="pl.descgen.bootstrap.DefaultPromptSeeder"/>
+            <!-- job ids are UUIDs -->
+            <Class name="pl.descgen.core.application.JobRunner"/>
+        </Or>
+    </Match>
+    <!-- The request hash is an idempotency key, not a secret; timing reveals nothing. -->
+    <Match>
+        <Bug pattern="UNSAFE_HASH_EQUALS"/>
+        <Class name="pl.descgen.core.application.JobSubmitter"/>
     </Match>
 </FindBugsFilter>

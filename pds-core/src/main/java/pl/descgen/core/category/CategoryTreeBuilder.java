@@ -83,12 +83,15 @@ public final class CategoryTreeBuilder {
             }
             current = parent;
         }
-        String path = prefix;
+        StringBuilder path = new StringBuilder(prefix);
         for (int i = chain.size() - 1; i >= 0; i--) {
             CategoryRecord rec = chain.get(i);
-            path = path.isEmpty() ? rec.name() : path + PATH_SEPARATOR + rec.name();
-            cache.put(rec.id(), path);
+            if (!path.isEmpty()) {
+                path.append(PATH_SEPARATOR);
+            }
+            path.append(rec.name());
+            cache.put(rec.id(), path.toString());
         }
-        return path;
+        return path.toString();
     }
 }
