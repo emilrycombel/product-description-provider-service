@@ -36,7 +36,7 @@ final class Schemas {
         return JsonNumberSchema.builder().build();
     }
 
-    private static JsonSchemaElement enumOf(Enum<?>[] values) {
+    private static JsonSchemaElement enumOf(Enum<?>... values) {
         return JsonEnumSchema.builder().enumValues(Arrays.stream(values).map(Enum::name).toList()).build();
     }
 

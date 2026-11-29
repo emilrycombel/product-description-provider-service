@@ -90,13 +90,14 @@ class MediaTest {
     }
 
     @Test
+    @SuppressWarnings("PMD.AvoidUsingHardCodedIP") // the addresses are what is under test
     void blocksNonPublicTargetsAndBadUrls() throws UnknownHostException {
         SafeImageFetcher strict = new SafeImageFetcher(new SafeImageFetcher.Settings(10, Duration.ofSeconds(1), false),
                 host -> {
-                    if (host.equals("nowhere.invalid")) {
+                    if ("nowhere.invalid".equals(host)) {
                         throw new UnknownHostException(host);
                     }
-                    return List.of(InetAddress.ofLiteral(host.equals("metadata") ? "169.254.169.254" : "10.0.0.5"));
+                    return List.of(InetAddress.ofLiteral("metadata".equals(host) ? "169.254.169.254" : "10.0.0.5"));
                 });
 
         assertThatThrownBy(() -> strict.fetch(URI.create("http://metadata/latest")))

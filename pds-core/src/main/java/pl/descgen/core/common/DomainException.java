@@ -23,6 +23,12 @@ public abstract class DomainException extends RuntimeException {
         this.details = List.copyOf(details);
     }
 
+    protected DomainException(String code, String message, Throwable cause) {
+        super(message, cause);
+        this.code = code;
+        this.details = List.of();
+    }
+
     public String code() {
         return code;
     }

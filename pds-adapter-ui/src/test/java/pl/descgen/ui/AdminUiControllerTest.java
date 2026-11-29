@@ -82,7 +82,8 @@ class AdminUiControllerTest {
                 .andExpect(redirectedUrl("/admin/categories?id=3"));
         mvc.perform(post("/admin/categories/3/variant-keys").param("keys", " "));
         mvc.perform(multipart("/admin/categories/import")
-                .file(new MockMultipartFile("file", "d.json", "application/json", "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+                .file(new MockMultipartFile("file", "d.json", "application/json",
+                        "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8))))
                 .andExpect(redirectedUrl("/admin/categories"));
         Assertions.assertThat(world.prompts.findAssigned(CoreWorld.PHONES)).isEmpty();
         Assertions.assertThat(world.categories.findVariantKeys(CoreWorld.GLASS)).isEmpty();

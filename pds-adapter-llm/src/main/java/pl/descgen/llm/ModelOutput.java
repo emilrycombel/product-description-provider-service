@@ -210,7 +210,8 @@ final class ModelOutput {
         String key = base;
         int suffix = 2;
         while (!used.add(key)) {
-            key = base + "-" + suffix++;
+            key = base + "-" + suffix;
+            suffix++;
         }
         return key;
     }

@@ -30,9 +30,13 @@ final class Failures {
         return new InvalidInputException("MODEL_CALL_FAILED", what + " failed: " + summary(error));
     }
 
+    /** Guards against cause cycles, which Throwable allows. */
+    private static final int MAX_CAUSE_DEPTH = 32;
+
     static boolean isTransient(Throwable error) {
-        @Nullable Throwable current = error;
-        while (current != null) {
+        int depth = 0;
+        for (@Nullable Throwable current = error; current != null && depth < MAX_CAUSE_DEPTH;
+                current = current.getCause(), depth++) {
             if (current instanceof IOException || current instanceof HttpTimeoutException) {
                 return true;
             }
@@ -45,7 +49,6 @@ final class Failures {
                     return true;
                 }
             }
-            current = current.getCause() == current ? null : current.getCause();
         }
         return false;
     }

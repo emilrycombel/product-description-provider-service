@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
+import org.jooq.exception.DataAccessException;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
@@ -57,10 +58,10 @@ public final class JooqDescriptionRepositories implements DescriptionRepository,
                     .set(Db.Description.GENERATION, json.write(d.generation()))
                     .set(Db.Description.CREATED_AT, Sql.ts(d.createdAt()))
                     .execute();
-        } catch (RuntimeException e) {
+        } catch (DataAccessException e) {
             if (Sql.isUniqueViolation(e)) {
                 throw new ConflictException("VERSION_CLASH", "description v" + d.version() + " of " + d.externalId()
-                        + " was written concurrently; retry", d.externalId().value());
+                        + " was written concurrently; retry", d.externalId().value(), e);
             }
             throw e;
         }

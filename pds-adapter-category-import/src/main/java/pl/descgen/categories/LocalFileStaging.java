@@ -34,23 +34,26 @@ public final class LocalFileStaging implements FileStaging {
     public String stage(InputStream content, long maxBytes) {
         String reference = UUID.randomUUID() + ".upload";
         Path target = directory.resolve(reference);
+        boolean staged = false;
         try (OutputStream out = Files.newOutputStream(target)) {
             byte[] buffer = new byte[BUFFER];
             long total = 0;
-            int read;
-            while ((read = content.read(buffer)) >= 0) {
+            int read = content.read(buffer);
+            while (read >= 0) {
                 total += read;
                 if (total > maxBytes) {
                     throw new InvalidInputException("FILE_TOO_LARGE", "upload exceeds " + maxBytes + " bytes");
                 }
                 out.write(buffer, 0, read);
+                read = content.read(buffer);
             }
+            staged = true;
         } catch (IOException e) {
-            delete(reference);
             throw new UncheckedIOException("cannot stage upload", e);
-        } catch (InvalidInputException e) {
-            delete(reference);
-            throw e;
+        } finally {
+            if (!staged) {
+                delete(reference);
+            }
         }
         return reference;
     }
@@ -60,7 +63,7 @@ public final class LocalFileStaging implements FileStaging {
         try {
             return Files.newInputStream(resolve(reference));
         } catch (IOException e) {
-            throw new InvalidInputException("FILE_NOT_FOUND", "staged file " + reference + " is gone");
+            throw new InvalidInputException("FILE_NOT_FOUND", "staged file " + reference + " is gone", e);
         }
     }
 

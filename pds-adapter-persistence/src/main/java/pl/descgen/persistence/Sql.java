@@ -31,13 +31,16 @@ final class Sql {
     }
 
     /** True when the cause chain holds a PostgreSQL unique violation (after any exception translation). */
+    /** Guards against cause cycles, which Throwable allows. */
+    private static final int MAX_CAUSE_DEPTH = 32;
+
     static boolean isUniqueViolation(Throwable error) {
-        @Nullable Throwable current = error;
-        while (current != null) {
+        int depth = 0;
+        for (@Nullable Throwable current = error; current != null && depth < MAX_CAUSE_DEPTH;
+                current = current.getCause(), depth++) {
             if (current instanceof SQLException sql && UNIQUE_VIOLATION.equals(sql.getSQLState())) {
                 return true;
             }
-            current = current.getCause() == current ? null : current.getCause();
         }
         return false;
     }

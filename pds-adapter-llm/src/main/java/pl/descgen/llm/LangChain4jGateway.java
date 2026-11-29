@@ -47,6 +47,8 @@ import tools.jackson.databind.JsonNode;
 public final class LangChain4jGateway implements LlmGateway {
 
     /** 1x1 transparent PNG used to probe vision support. */
+    private static final int USER_PROMPT_CAPACITY = 4096;
+
     static final String PROBE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA"
             + "DUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
@@ -121,7 +123,8 @@ public final class LangChain4jGateway implements LlmGateway {
         payload.put("product", factMap(input.data().facts()));
         payload.put("images", input.allowedImages().stream().map(LangChain4jGateway::imageInfo).toList());
         payload.put("dataWarnings", input.data().warnings());
-        StringBuilder user = new StringBuilder("Product data (JSON):\n").append(ModelOutput.json(payload));
+        StringBuilder user = new StringBuilder(USER_PROMPT_CAPACITY).append("Product data (JSON):\n")
+                .append(ModelOutput.json(payload));
         DescriptionDraft previous = input.previousDraft();
         if (input.isRepair() && previous != null) {
             user.append("\n\nYour previous answer broke these rules; return a corrected complete answer:\n- ")
@@ -146,6 +149,8 @@ public final class LangChain4jGateway implements LlmGateway {
     }
 
     @Override
+    // LangChain4j reports every client failure as some RuntimeException; Failures classifies them.
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     public ProbeResult probe(ResolvedModel model) {
         long start = clock.millis();
         try {
@@ -171,6 +176,7 @@ public final class LangChain4jGateway implements LlmGateway {
         return new ProbeResult(true, latency, working, null);
     }
 
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     private boolean tryCall(ResolvedModel model, List<Content> content, JsonSchema schema) {
         try {
             call("probe", model, "You answer with JSON only.", content, schema);
@@ -180,6 +186,7 @@ public final class LangChain4jGateway implements LlmGateway {
         }
     }
 
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     private JsonNode call(String what, ResolvedModel model, String system, List<Content> content, JsonSchema schema) {
         ChatRequest.Builder request = ChatRequest.builder()
                 .messages(List.<ChatMessage>of(SystemMessage.from(system), UserMessage.from(content)))

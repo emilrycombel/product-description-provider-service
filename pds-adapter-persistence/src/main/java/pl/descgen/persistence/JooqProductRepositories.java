@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.jooq.exception.DataAccessException;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
@@ -93,10 +94,10 @@ public final class JooqProductRepositories
                     .set(Db.Structured.CONTENT_HASH, data.contentHash())
                     .set(Db.Structured.CREATED_AT, Sql.ts(data.createdAt()))
                     .execute();
-        } catch (RuntimeException e) {
+        } catch (DataAccessException e) {
             if (Sql.isUniqueViolation(e)) {
                 throw new ConflictException("VERSION_CLASH", "structured data v" + data.version() + " of "
-                        + data.externalId() + " was written concurrently; retry", data.externalId().value());
+                        + data.externalId() + " was written concurrently; retry", data.externalId().value(), e);
             }
             throw e;
         }

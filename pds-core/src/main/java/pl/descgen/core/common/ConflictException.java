@@ -15,6 +15,11 @@ public final class ConflictException extends DomainException {
         this.relatedId = relatedId;
     }
 
+    public ConflictException(String code, String message, @Nullable String relatedId, Throwable cause) {
+        super(code, message, cause);
+        this.relatedId = relatedId;
+    }
+
     public Optional<String> relatedId() {
         return Optional.ofNullable(relatedId);
     }

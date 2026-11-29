@@ -18,4 +18,8 @@ public final class InvalidInputException extends DomainException {
     public InvalidInputException(String code, String message, List<String> details) {
         super(code, message, details);
     }
+
+    public InvalidInputException(String code, String message, Throwable cause) {
+        super(code, message, cause);
+    }
 }

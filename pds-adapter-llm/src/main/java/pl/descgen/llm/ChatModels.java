@@ -22,14 +22,14 @@ final class ChatModels {
     static final String NO_KEY = "not-needed";
 
     private final Map<String, ChatModel> clients = new ConcurrentHashMap<>();
-    private final Map<String, Semaphore> permits = new ConcurrentHashMap<>();
+    private final Map<String, Semaphore> permitsByEndpoint = new ConcurrentHashMap<>();
 
     ChatModel client(ResolvedModel resolved) {
         return clients.computeIfAbsent(resolved.cacheKey(), k -> build(resolved));
     }
 
     Semaphore permits(LlmEndpoint endpoint) {
-        return permits.computeIfAbsent(endpoint.name() + "@" + endpoint.version(),
+        return permitsByEndpoint.computeIfAbsent(endpoint.name() + "@" + endpoint.version(),
                 k -> new Semaphore(endpoint.maxConcurrency(), true));
     }
 

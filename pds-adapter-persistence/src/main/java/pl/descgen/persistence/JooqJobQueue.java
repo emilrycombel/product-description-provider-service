@@ -9,6 +9,7 @@ import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
+import org.jooq.exception.DataAccessException;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
@@ -48,10 +49,10 @@ public final class JooqJobQueue implements JobQueue {
                     .set(Db.Job.RUN_AFTER, Sql.ts(job.runAfter()))
                     .set(Db.Job.CREATED_AT, Sql.ts(job.createdAt()))
                     .execute();
-        } catch (RuntimeException e) {
+        } catch (DataAccessException e) {
             if (Sql.isUniqueViolation(e)) {
                 throw new ConflictException("JOB_ALREADY_RUNNING", "a " + job.type() + " job is already active",
-                        findActive(job.externalId(), job.type()).map(j -> j.id().toString()).orElse(null));
+                        findActive(job.externalId(), job.type()).map(j -> j.id().toString()).orElse(null), e);
             }
             throw e;
         }

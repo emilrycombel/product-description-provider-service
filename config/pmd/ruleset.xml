@@ -44,6 +44,9 @@
         <exclude name="AvoidThrowingRawExceptionTypes"/>
         <exclude name="SignatureDeclareThrowsException"/>
         <exclude name="UseUtilityClass"/>
+        <!-- CognitiveComplexity (below) is the complexity gate; these two flag the same methods less precisely. -->
+        <exclude name="CyclomaticComplexity"/>
+        <exclude name="GodClass"/>
     </rule>
     <rule ref="category/java/design.xml/CognitiveComplexity">
         <properties>

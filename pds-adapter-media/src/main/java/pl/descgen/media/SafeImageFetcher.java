@@ -107,7 +107,7 @@ public final class SafeImageFetcher implements ImageFetcher {
             // The strict decoder: the MIME decoder silently skips characters outside the alphabet.
             bytes = Base64.getDecoder().decode(compact);
         } catch (IllegalArgumentException e) {
-            throw new InvalidInputException("IMAGE_INVALID", "inline image is not valid base64");
+            throw new InvalidInputException("IMAGE_INVALID", "inline image is not valid base64", e);
         }
         if (bytes.length == 0) {
             throw new InvalidInputException("IMAGE_INVALID", "inline image is empty");
@@ -149,7 +149,7 @@ public final class SafeImageFetcher implements ImageFetcher {
 
     private void checkTarget(URI url) {
         String scheme = url.getScheme() == null ? "" : url.getScheme().toLowerCase(Locale.ROOT);
-        if (!scheme.equals("http") && !scheme.equals("https")) {
+        if (!"http".equals(scheme) && !"https".equals(scheme)) {
             throw new InvalidInputException("IMAGE_BLOCKED", "only http and https image URLs are allowed");
         }
         String host = url.getHost();
@@ -160,7 +160,7 @@ public final class SafeImageFetcher implements ImageFetcher {
         try {
             addresses = resolver.resolve(host);
         } catch (UnknownHostException e) {
-            throw new InvalidInputException("IMAGE_FETCH_FAILED", "unknown host " + host);
+            throw new InvalidInputException("IMAGE_FETCH_FAILED", "unknown host " + host, e);
         }
         if (!settings.allowPrivateNetworks()) {
             for (InetAddress address : addresses) {
@@ -183,10 +183,7 @@ public final class SafeImageFetcher implements ImageFetcher {
             int second = b[1] & 0xFF;
             return first == 0 || (first == 100 && second >= 64 && second <= 127) || first >= 240;
         }
-        if (address instanceof Inet6Address) {
-            return (b[0] & 0xFE) == 0xFC;
-        }
-        return false;
+        return address instanceof Inet6Address && (b[0] & 0xFE) == 0xFC;
     }
 
     private byte[] readLimited(InputStream body) throws IOException {
@@ -203,7 +200,7 @@ public final class SafeImageFetcher implements ImageFetcher {
         if (type.startsWith("image/")) {
             return type;
         }
-        if (type.isEmpty() || type.equals("application/octet-stream") || type.equals("binary/octet-stream")) {
+        if (type.isEmpty() || "application/octet-stream".equals(type) || "binary/octet-stream".equals(type)) {
             return "image/jpeg";
         }
         throw new InvalidInputException("IMAGE_INVALID", "content type " + type + " is not an image");
@@ -212,7 +209,7 @@ public final class SafeImageFetcher implements ImageFetcher {
     private static void closeQuietly(InputStream in) {
         try {
             in.close();
-        } catch (IOException e) {
+        } catch (IOException ignored) {
             // nothing to recover; the connection is discarded either way
         }
     }
