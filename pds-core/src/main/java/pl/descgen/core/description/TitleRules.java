@@ -35,8 +35,8 @@ public final class TitleRules {
     }
 
     static boolean isEmoji(int codePoint) {
-        return codePoint >= 0x1F000 && codePoint <= 0x1FAFF
-                || codePoint >= 0x2600 && codePoint <= 0x27BF
+        return (codePoint >= 0x1F000 && codePoint <= 0x1FAFF)
+                || (codePoint >= 0x2600 && codePoint <= 0x27BF)
                 || codePoint == 0x2B50
                 || codePoint == 0xFE0F;
     }

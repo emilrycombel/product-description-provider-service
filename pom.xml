@@ -31,6 +31,10 @@
 
     <properties>
         <java.version>25</java.version>
+        <!-- Overridable for a diagnostic build that lists every finding at once:
+             -Dpds.failOnWarning=false "-Dpds.errorprone.extra=-XepAllErrorsAsWarnings -Xep:NullAway:WARN" -->
+        <pds.failOnWarning>true</pds.failOnWarning>
+        <pds.errorprone.extra>-XepDisableWarningsInGeneratedCode</pds.errorprone.extra>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
@@ -166,12 +170,12 @@
                     <configuration>
                         <release>${maven.compiler.release}</release>
                         <parameters>true</parameters>
+                        <failOnWarning>${pds.failOnWarning}</failOnWarning>
                         <compilerArgs>
                             <arg>-Xlint:all,-processing,-serial</arg>
-                            <arg>-Werror</arg>
                             <arg>-XDcompilePolicy=simple</arg>
                             <arg>--should-stop=ifError=FLOW</arg>
-                            <arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -XepExcludedPaths:.*/generated-sources/.* -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true -XepOpt:NullAway:ExcludedFieldAnnotations=org.mockito.Mock,org.mockito.InjectMocks,org.junit.jupiter.api.io.TempDir</arg>
+                            <arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -XepExcludedPaths:.*/generated-sources/.* -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true -XepOpt:NullAway:ExcludedFieldAnnotations=org.mockito.Mock,org.mockito.InjectMocks,org.junit.jupiter.api.io.TempDir ${pds.errorprone.extra}</arg>
                         </compilerArgs>
                         <annotationProcessorPaths>
                             <path>
