@@ -80,7 +80,7 @@ public final class PromptAdminService implements PromptAdministration {
 
     @Override
     public void assign(CategoryId categoryId, String promptName) {
-        categories.find(categoryId).orElseThrow(() -> new NotFoundException("category", categoryId.value()));
+        requireCategory(categoryId);
         Prompt prompt = prompt(promptName);
         if (prompt.stage() != LlmStage.DESCRIPTION) {
             throw new InvalidInputException("WRONG_STAGE",
@@ -97,11 +97,17 @@ public final class PromptAdminService implements PromptAdministration {
 
     @Override
     public EffectivePrompt effective(CategoryId categoryId) {
-        categories.find(categoryId).orElseThrow(() -> new NotFoundException("category", categoryId.value()));
+        requireCategory(categoryId);
         return resolver.resolve(LlmStage.DESCRIPTION, categoryId);
     }
 
     private Prompt prompt(String name) {
         return prompts.findByName(name).orElseThrow(() -> new NotFoundException("prompt", name));
+    }
+
+    private void requireCategory(CategoryId categoryId) {
+        if (categories.find(categoryId).isEmpty()) {
+            throw new NotFoundException("category", categoryId.value());
+        }
     }
 }
