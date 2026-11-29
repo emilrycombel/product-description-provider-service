@@ -2,6 +2,7 @@ package pl.descgen.llm;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.findAll;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.TransientFailureException;
@@ -101,17 +103,25 @@ class LlmEdgeCasesTest {
     @Test
     void busyEndpointsFailTransiently(WireMockRuntimeInfo wm) throws Exception {
         stubFor(post(urlEqualTo("/v1/chat/completions"))
-                .willReturn(okJson(completion("{\"texts\":[\"ok\"]}")).withFixedDelay(1500)));
+                .willReturn(okJson(completion("{\"texts\":[\"ok\"]}")).withFixedDelay(3000)));
         LangChain4jGateway gateway = new LangChain4jGateway(Clock.systemUTC(), Duration.ofMillis(100));
         ResolvedModel single = model(endpoint(wm.getHttpBaseUrl() + "/v1", 1), Set.of());
 
         CompletableFuture<List<String>> first = CompletableFuture.supplyAsync(
                 () -> gateway.polish(List.of("a"), "S", "pl-PL", single));
-        Thread.sleep(400);
+        try {
+            // the first call holds the only permit once the server has its request; the delay holds the answer
+            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (findAll(postRequestedFor(urlEqualTo("/v1/chat/completions"))).isEmpty()) {
+                assertThat(System.nanoTime()).as("first request reached the server").isLessThan(deadline);
+                Thread.sleep(20);
+            }
 
-        assertThatThrownBy(() -> gateway.polish(List.of("b"), "S", "pl-PL", single))
-                .isInstanceOf(TransientFailureException.class).hasMessageContaining("busy");
-        assertThat(first.get()).containsExactly("ok");
+            assertThatThrownBy(() -> gateway.polish(List.of("b"), "S", "pl-PL", single))
+                    .isInstanceOf(TransientFailureException.class).hasMessageContaining("busy");
+        } finally {
+            assertThat(first.get(10, TimeUnit.SECONDS)).containsExactly("ok");
+        }
     }
 
     @Test
@@ -181,5 +191,26 @@ class LlmEdgeCasesTest {
         assertThat(Failures.translate("call", invalid)).isSameAs(invalid);
         assertThat(Failures.translate("call", new IllegalStateException()).getMessage())
                 .contains("IllegalStateException").doesNotContain("null");
+    }
+
+    @Test
+    void probeNeedsAnAnswerThatFollowsTheSchema(WireMockRuntimeInfo wm) {
+        stubFor(post(urlEqualTo("/v1/chat/completions")).willReturn(okJson(completion("{}"))));
+
+        ProbeResult probe = new LangChain4jGateway(Clock.systemUTC(), Duration.ofSeconds(1))
+                .probe(model(endpoint(wm.getHttpBaseUrl() + "/v1", 1), Set.of(Capability.JSON_SCHEMA)));
+
+        assertThat(probe.ok()).isTrue();
+        assertThat(probe.working()).isEmpty();
+    }
+
+    @Test
+    void structuredValuesWhereTextBelongsAreRetryableModelFailures() {
+        assertThatThrownBy(() -> ModelOutput.text(ModelOutput.parse("{\"t\": {\"a\": 1}}"), "t"))
+                .isInstanceOf(TransientFailureException.class).hasMessageContaining("where text belongs");
+        assertThatThrownBy(() -> ModelOutput.polished(ModelOutput.parse("{\"texts\": [[\"a\"]]}")))
+                .isInstanceOf(TransientFailureException.class);
+        assertThatThrownBy(() -> ModelOutput.strings(ModelOutput.parse("{\"l\": [{}]}"), "l"))
+                .isInstanceOf(TransientFailureException.class);
     }
 }

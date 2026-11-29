@@ -24,13 +24,26 @@ public final class LlmAdminService implements LlmAdministration {
     private final LlmModelRepository models;
     private final StageDefaultRepository defaults;
     private final LlmGateway llm;
+    private final boolean allowKeysOverPlainHttp;
 
     public LlmAdminService(LlmEndpointRepository endpoints, LlmModelRepository models,
             StageDefaultRepository defaults, LlmGateway llm) {
+        this(endpoints, models, defaults, llm, false);
+    }
+
+    /**
+     * Admin service.
+     *
+     * @param allowKeysOverPlainHttp accept API keys for plain-http endpoints on other hosts, for a
+     *                               trusted internal network only; off by default
+     */
+    public LlmAdminService(LlmEndpointRepository endpoints, LlmModelRepository models,
+            StageDefaultRepository defaults, LlmGateway llm, boolean allowKeysOverPlainHttp) {
         this.endpoints = endpoints;
         this.models = models;
         this.defaults = defaults;
         this.llm = llm;
+        this.allowKeysOverPlainHttp = allowKeysOverPlainHttp;
     }
 
     @Override
@@ -49,6 +62,12 @@ public final class LlmAdminService implements LlmAdministration {
         LlmEndpoint toSave = endpoint
                 .withApiKeyIfAbsent(existing.map(LlmEndpoint::apiKey).orElse(null))
                 .withVersion(existing.map(e -> e.version() + 1).orElse(1));
+        // checked after merging the stored key: changing only the URL to http must not leak it either
+        if (toSave.sendsKeyInCleartext() && !allowKeysOverPlainHttp) {
+            throw new InvalidInputException("API_KEY_OVER_HTTP", "endpoint '" + toSave.name()
+                    + "' would send its API key unencrypted to " + toSave.baseUrl().getHost()
+                    + "; use https, or set pds.llm.allow-api-keys-over-http on a trusted network");
+        }
         endpoints.save(toSave);
         return toSave;
     }

@@ -48,9 +48,10 @@ public record PdsProperties(String encryptionKey, Path stagingDir, Worker worker
     /**
      * Model calls.
      *
-     * @param permitWait how long a call may wait for a free slot on its endpoint
+     * @param permitWait            how long a call may wait for a free slot on its endpoint
+     * @param allowApiKeysOverHttp  accept API keys for plain-http endpoints on other hosts
      */
-    public record Llm(Duration permitWait) {
+    public record Llm(Duration permitWait, boolean allowApiKeysOverHttp) {
     }
 
     /**

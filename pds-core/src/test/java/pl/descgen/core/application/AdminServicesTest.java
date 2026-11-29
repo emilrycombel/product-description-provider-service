@@ -243,4 +243,27 @@ class AdminServicesTest {
         assertThat(world.llmAdmin.saveModel(new LlmModel("vision", "lmstudio", "qwen3-vl", ModelParameters.DEFAULT,
                 Set.of(Capability.VISION), 0)).version()).isEqualTo(2);
     }
+
+    @Test
+    void apiKeysAreNotSentOverPlainHttpToOtherHosts() {
+        LlmEndpoint remoteHttp = new LlmEndpoint("litellm", LlmProvider.LITELLM,
+                URI.create("http://litellm.internal:4000/v1"), new ApiKey("sk-1"), Map.of(), Duration.ofSeconds(30),
+                1, 0);
+        LlmEndpoint local = new LlmEndpoint("local", LlmProvider.LITELLM, URI.create("http://127.0.0.1:4000/v1"),
+                new ApiKey("sk-1"), Map.of(), Duration.ofSeconds(30), 1, 0);
+
+        assertThatThrownBy(() -> world.llmAdmin.saveEndpoint(remoteHttp))
+                .isInstanceOfSatisfying(InvalidInputException.class,
+                        e -> assertThat(e.code()).isEqualTo("API_KEY_OVER_HTTP"));
+        assertThat(world.llmAdmin.saveEndpoint(local).apiKey()).isNotNull();
+        // an explicit opt-in for a trusted network
+        LlmAdminService trusting = new LlmAdminService(world.endpoints, world.models, world.defaults, world.llm,
+                true);
+        assertThat(trusting.saveEndpoint(remoteHttp).version()).isEqualTo(1);
+        // the stored key is checked too: switching an https endpoint to plain http is refused
+        world.llmAdmin.saveEndpoint(openAi(new ApiKey("sk-2")));
+        LlmEndpoint downgraded = new LlmEndpoint("openai", LlmProvider.OPENAI_COMPATIBLE,
+                URI.create("http://api.openai.com/v1"), null, Map.of(), Duration.ofSeconds(30), 4, 0);
+        assertThatThrownBy(() -> world.llmAdmin.saveEndpoint(downgraded)).hasMessageContaining("unencrypted");
+    }
 }

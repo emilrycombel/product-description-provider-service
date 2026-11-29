@@ -2,10 +2,10 @@ package pl.descgen.categories;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.CategoryRecord;
 import pl.descgen.core.common.InvalidInputException;
@@ -29,7 +29,8 @@ public final class JsonCategoryDumpReader implements CategoryDumpReader {
         try {
             content = new String(in.readAllBytes(), StandardCharsets.UTF_8).strip();
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            // the port has no checked exceptions: an unreadable dump is an invalid dump
+            throw new InvalidInputException("CATEGORY_DUMP_INVALID", "cannot read the dump: " + e.getMessage(), e);
         }
         if (content.isEmpty()) {
             return List.of();
@@ -39,7 +40,11 @@ public final class JsonCategoryDumpReader implements CategoryDumpReader {
         if (whole != null && whole.isArray()) {
             whole.forEach(node -> out.add(record(node, out.size() + 1)));
         } else if (whole != null && whole.isObject() && whole.has("categories")) {
-            whole.get("categories").forEach(node -> out.add(record(node, out.size() + 1)));
+            JsonNode list = whole.get("categories");
+            if (!list.isArray()) {
+                throw new InvalidInputException("CATEGORY_DUMP_INVALID", "\"categories\" must be an array");
+            }
+            list.forEach(node -> out.add(record(node, out.size() + 1)));
         } else {
             List<String> lines = content.lines().toList();
             for (int i = 0; i < lines.size(); i++) {
@@ -75,12 +80,19 @@ public final class JsonCategoryDumpReader implements CategoryDumpReader {
         JsonNode parent = node.get("parent");
         String parentId = parent != null && parent.isObject() ? text(parent.get("id")) : text(node.get("parentId"));
         JsonNode leaf = node.get("leaf");
+        if (leaf != null && !leaf.isNull() && !leaf.isBoolean()) {
+            throw new InvalidInputException("CATEGORY_DUMP_INVALID", "entry " + position + ": leaf must be true or false");
+        }
         return new CategoryRecord(id, parentId, name, leaf != null && leaf.asBoolean());
     }
 
     private static @Nullable String text(@Nullable JsonNode node) {
         if (node == null || node.isNull()) {
             return null;
+        }
+        if (!node.isValueNode()) {
+            throw new InvalidInputException("CATEGORY_DUMP_INVALID", "ids and names must be plain values, not "
+                    + node.getNodeType().name().toLowerCase(Locale.ROOT));
         }
         String value = node.asString().strip();
         return value.isEmpty() ? null : value;

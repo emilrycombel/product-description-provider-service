@@ -220,4 +220,21 @@ class MediaTest {
         assertThat(fingerprint.width()).isZero();
         assertThat(fingerprint.sha256()).hasSize(64);
     }
+
+    @Test
+    void stalledBodiesAndMalformedRedirectsFailCleanly(WireMockRuntimeInfo wm) {
+        SafeImageFetcher quick = new SafeImageFetcher(new SafeImageFetcher.Settings(1_000_000,
+                Duration.ofMillis(500), true));
+        stubFor(get(urlEqualTo("/slow")).willReturn(aResponse().withHeader("Content-Type", "image/png")
+                .withBody(new byte[4096]).withChunkedDribbleDelay(8, 4000)));
+        stubFor(get(urlEqualTo("/bad-redirect")).willReturn(aResponse().withStatus(302)
+                .withHeader("Location", "/image%ZZ.png")));
+        String base = wm.getHttpBaseUrl();
+
+        assertThatThrownBy(() -> quick.fetch(URI.create(base + "/slow")))
+                .isInstanceOf(TransientFailureException.class).hasMessageContaining("exceeded");
+        assertThatThrownBy(() -> quick.fetch(URI.create(base + "/bad-redirect")))
+                .isInstanceOfSatisfying(InvalidInputException.class,
+                        e -> assertThat(e.code()).isEqualTo("IMAGE_FETCH_FAILED"));
+    }
 }

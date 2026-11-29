@@ -15,9 +15,10 @@ import pl.descgen.core.product.Fact;
 import pl.descgen.core.product.SourceBundle;
 
 /**
- * Every model call the core makes. Implementations own the wire format, JSON schemas and parsing;
- * they throw {@code TransientFailureException} for retryable failures and
- * {@code InvalidInputException} with code {@code MODEL_OUTPUT_INVALID} for unusable output.
+ * Every model call the core makes. Implementations own the wire format, JSON schemas and parsing.
+ * They throw {@code TransientFailureException} for retryable failures, which includes an answer
+ * that is not the requested JSON (a new sample usually is), and {@code InvalidInputException}
+ * with code {@code MODEL_CALL_FAILED} when the server refuses the request.
  */
 public interface LlmGateway {
 
@@ -34,7 +35,10 @@ public interface LlmGateway {
 
     DescriptionDraft generateDescription(DescriptionPromptInput input, ResolvedModel model);
 
-    /** Returns one polished text per input text, same order. */
+    /**
+     * Polished texts in input order. Models sometimes merge or drop texts, so the count may differ
+     * from the input; callers must compare and fall back to the originals (DescriptionPolisher does).
+     */
     List<String> polish(List<String> htmlTexts, String systemPrompt, String language, ResolvedModel model);
 
     List<String> listRemoteModels(LlmEndpoint endpoint);

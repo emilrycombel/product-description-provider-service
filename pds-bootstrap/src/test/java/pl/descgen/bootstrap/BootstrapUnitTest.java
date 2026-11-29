@@ -18,7 +18,7 @@ class BootstrapUnitTest {
         return new PdsProperties(key, Path.of("/tmp/pds-test"),
                 new PdsProperties.Worker(1, Duration.ofMillis(10), 3, Duration.ofSeconds(1), Duration.ofMinutes(5)),
                 new PdsProperties.Images(1_000, 1_000, Duration.ofSeconds(1), false, 6),
-                new PdsProperties.Llm(Duration.ofSeconds(1)),
+                new PdsProperties.Llm(Duration.ofSeconds(1), false),
                 new PdsProperties.Suppliers(Map.of("a", 5)));
     }
 
