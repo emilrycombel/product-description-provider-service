@@ -208,8 +208,8 @@ public class PdsConfiguration {
 
     @Bean
     LlmAdminService llmAdminService(JooqLlmEndpointRepository endpoints, JooqLlmModelRepository models,
-            JooqStageDefaultRepository defaults, LlmGateway llm) {
-        return new LlmAdminService(endpoints, models, defaults, llm);
+            JooqStageDefaultRepository defaults, LlmGateway llm, PdsProperties properties) {
+        return new LlmAdminService(endpoints, models, defaults, llm, properties.llm().allowApiKeysOverHttp());
     }
 
     @Bean

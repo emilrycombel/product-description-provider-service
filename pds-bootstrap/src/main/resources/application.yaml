@@ -48,6 +48,8 @@ pds:
     dedupe-distance: 6
   llm:
     permit-wait: 10m
+    # API keys are refused for plain-http endpoints on other hosts unless this is true (trusted network only)
+    allow-api-keys-over-http: ${PDS_LLM_ALLOW_API_KEYS_OVER_HTTP:false}
   suppliers:
     # Higher number wins a conflict between suppliers, e.g.:
     # priorities:
