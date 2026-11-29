@@ -35,30 +35,40 @@ public final class JsonCategoryDumpReader implements CategoryDumpReader {
         if (content.isEmpty()) {
             return List.of();
         }
-        List<CategoryRecord> out = new ArrayList<>();
         JsonNode whole = tryParse(content);
         if (whole != null && whole.isArray()) {
-            whole.forEach(node -> out.add(record(node, out.size() + 1)));
-        } else if (whole != null && whole.isObject() && whole.has("categories")) {
+            return records(whole);
+        }
+        if (whole != null && whole.isObject() && whole.has("categories")) {
             JsonNode list = whole.get("categories");
             if (!list.isArray()) {
                 throw new InvalidInputException("CATEGORY_DUMP_INVALID", "\"categories\" must be an array");
             }
-            list.forEach(node -> out.add(record(node, out.size() + 1)));
-        } else {
-            List<String> lines = content.lines().toList();
-            for (int i = 0; i < lines.size(); i++) {
-                String line = lines.get(i).strip();
-                if (line.isEmpty()) {
-                    continue;
-                }
-                JsonNode node = tryParse(line);
-                if (node == null || !node.isObject()) {
-                    throw new InvalidInputException("CATEGORY_DUMP_INVALID",
-                            "line " + (i + 1) + " is not a JSON object");
-                }
-                out.add(record(node, i + 1));
+            return records(list);
+        }
+        return lines(content);
+    }
+
+    private static List<CategoryRecord> records(JsonNode array) {
+        List<CategoryRecord> out = new ArrayList<>();
+        array.forEach(node -> out.add(record(node, out.size() + 1)));
+        return out;
+    }
+
+    /** One JSON object per line (NDJSON); blank lines are skipped. */
+    private List<CategoryRecord> lines(String content) {
+        List<CategoryRecord> out = new ArrayList<>();
+        List<String> lines = content.lines().toList();
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i).strip();
+            if (line.isEmpty()) {
+                continue;
             }
+            JsonNode node = tryParse(line);
+            if (node == null || !node.isObject()) {
+                throw new InvalidInputException("CATEGORY_DUMP_INVALID", "line " + (i + 1) + " is not a JSON object");
+            }
+            out.add(record(node, i + 1));
         }
         return out;
     }
