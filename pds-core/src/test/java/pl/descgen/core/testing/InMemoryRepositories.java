@@ -269,6 +269,7 @@ public final class InMemoryRepositories {
         }
 
         @Override
+        @SuppressWarnings("PMD.NullAssignment") // a missing parent ends the walk
         public List<CategoryId> chain(CategoryId id) {
             List<CategoryId> out = new ArrayList<>();
             for (Category current = byId.get(id); current != null && !out.contains(current.id());

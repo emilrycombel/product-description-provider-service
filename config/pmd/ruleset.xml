@@ -14,6 +14,8 @@
         <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
         <!-- Guard clauses for SLF4J are noise with parameterised logging. -->
         <exclude name="GuardLogStatement"/>
+        <!-- Ports are named interfaces; a single-method port is not meant to be a lambda target. -->
+        <exclude name="ImplicitFunctionalInterface"/>
     </rule>
     <rule ref="category/java/bestpractices.xml/LooseCoupling">
         <properties>
@@ -55,8 +57,6 @@
         <!-- CognitiveComplexity (below) is the complexity gate; these two flag the same methods less precisely. -->
         <exclude name="CyclomaticComplexity"/>
         <exclude name="GodClass"/>
-        <!-- Ports are named interfaces; a single-method port is not meant to be a lambda target. -->
-        <exclude name="ImplicitFunctionalInterface"/>
     </rule>
     <rule ref="category/java/design.xml/CognitiveComplexity">
         <properties>

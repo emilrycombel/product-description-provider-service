@@ -35,4 +35,14 @@
         <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION"/>
         <Class name="pl.descgen.llm.LangChain4jGateway"/>
     </Match>
+    <!-- FindSecBugs marks every Spring endpoint for manual review. This is an internal service without
+         authentication by design (see README); inputs are validated in the core. -->
+    <Match>
+        <Bug pattern="SPRING_ENDPOINT"/>
+    </Match>
+    <!-- Only the stage enum and prompt names defined in code are logged here. -->
+    <Match>
+        <Bug pattern="CRLF_INJECTION_LOGS"/>
+        <Class name="pl.descgen.bootstrap.DefaultPromptSeeder"/>
+    </Match>
 </FindBugsFilter>
