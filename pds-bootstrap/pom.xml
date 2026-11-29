@@ -109,6 +109,8 @@
                     </execution>
                 </executions>
                 <configuration>
+                    <!-- Keep the plain jar for the e2e module; the runnable jar gets the exec classifier. -->
+                    <classifier>exec</classifier>
                     <image>
                         <name>pds:${project.version}</name>
                     </image>

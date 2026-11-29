@@ -69,7 +69,7 @@ docker run -d --name pds-db -e POSTGRES_USER=pds -e POSTGRES_PASSWORD=pds -e POS
   -p 127.0.0.1:5432:5432 postgres:19
 
 export PDS_ENCRYPTION_KEY="$(openssl rand -base64 32)"   # keep it; stored API keys depend on it
-java -jar pds-bootstrap/target/pds-bootstrap-*.jar
+java -jar pds-bootstrap/target/pds-bootstrap-*-exec.jar
 ```
 
 | Variable | Default | Purpose |

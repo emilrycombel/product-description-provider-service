@@ -86,9 +86,10 @@ public final class JooqJobQueue implements JobQueue {
                         .orderBy(Db.Job.RUN_AFTER, Db.Job.CREATED_AT)
                         .limit(1)
                         .forUpdate().skipLocked()))
-                .returning(DSL.asterisk()) // the hand-declared table has no field list
-                .fetchOptional()
-                .map(this::toJob);
+                .returning(Db.Job.ID)
+                .fetchOptional(Db.Job.ID)
+                // the hand-declared table has no field list, so the full row is read back by id
+                .flatMap(this::find);
     }
 
     @Override
