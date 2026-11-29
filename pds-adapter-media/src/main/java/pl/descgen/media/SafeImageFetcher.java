@@ -15,6 +15,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.TransientFailureException;
@@ -87,7 +90,7 @@ public final class SafeImageFetcher implements ImageFetcher {
                     throw new InvalidInputException("IMAGE_FETCH_FAILED", "HTTP " + status + " for " + current);
                 }
                 String mediaType = mediaType(response);
-                return new ImageBlob(readLimited(body), mediaType);
+                return new ImageBlob(readWithDeadline(body, current), mediaType);
             } catch (IOException e) {
                 throw new TransientFailureException("download of " + current + " failed: " + e.getMessage(), e);
             }
@@ -140,7 +143,12 @@ public final class SafeImageFetcher implements ImageFetcher {
         closeQuietly(response.body());
         String location = response.headers().firstValue("Location")
                 .orElseThrow(() -> new InvalidInputException("IMAGE_FETCH_FAILED", "redirect without Location"));
-        URI target = from.resolve(location);
+        URI target;
+        try {
+            target = from.resolve(location);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidInputException("IMAGE_FETCH_FAILED", "malformed redirect location: " + location, e);
+        }
         if (!from.getHost().equalsIgnoreCase(String.valueOf(target.getHost()))) {
             throw new InvalidInputException("IMAGE_BLOCKED", "redirect to another host refused: " + target);
         }
@@ -184,6 +192,28 @@ public final class SafeImageFetcher implements ImageFetcher {
             return first == 0 || (first == 100 && second >= 64 && second <= 127) || first >= 240;
         }
         return address instanceof Inet6Address && (b[0] & 0xFE) == 0xFC;
+    }
+
+    /**
+     * The client's timeout ends when the headers arrive, so the body gets its own deadline: a
+     * watchdog closes the stream, which makes a stalled read fail instead of blocking forever.
+     */
+    private byte[] readWithDeadline(InputStream body, URI url) throws IOException {
+        AtomicBoolean expired = new AtomicBoolean();
+        CompletableFuture<Void> watchdog = CompletableFuture.runAsync(() -> {
+            expired.set(true);
+            closeQuietly(body);
+        }, CompletableFuture.delayedExecutor(settings.timeout().toMillis(), TimeUnit.MILLISECONDS));
+        try {
+            return readLimited(body);
+        } catch (IOException e) {
+            if (expired.get()) {
+                throw new TransientFailureException("download of " + url + " exceeded " + settings.timeout(), e);
+            }
+            throw e;
+        } finally {
+            watchdog.cancel(false);
+        }
     }
 
     private byte[] readLimited(InputStream body) throws IOException {

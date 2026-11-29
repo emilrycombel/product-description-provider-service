@@ -35,18 +35,21 @@ public final class LocalFileStaging implements FileStaging {
         String reference = UUID.randomUUID() + ".upload";
         Path target = directory.resolve(reference);
         boolean staged = false;
-        try (OutputStream out = Files.newOutputStream(target)) {
-            byte[] buffer = new byte[BUFFER];
-            long total = 0;
-            int read = content.read(buffer);
-            while (read >= 0) {
-                total += read;
-                if (total > maxBytes) {
-                    throw new InvalidInputException("FILE_TOO_LARGE", "upload exceeds " + maxBytes + " bytes");
+        try {
+            try (OutputStream out = Files.newOutputStream(target)) {
+                byte[] buffer = new byte[BUFFER];
+                long total = 0;
+                int read = content.read(buffer);
+                while (read >= 0) {
+                    total += read;
+                    if (total > maxBytes) {
+                        throw new InvalidInputException("FILE_TOO_LARGE", "upload exceeds " + maxBytes + " bytes");
+                    }
+                    out.write(buffer, 0, read);
+                    read = content.read(buffer);
                 }
-                out.write(buffer, 0, read);
-                read = content.read(buffer);
             }
+            // only after close succeeded: a failed close leaves an incomplete file
             staged = true;
         } catch (IOException e) {
             throw new UncheckedIOException("cannot stage upload", e);

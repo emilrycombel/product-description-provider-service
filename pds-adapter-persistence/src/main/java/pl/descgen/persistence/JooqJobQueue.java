@@ -77,7 +77,13 @@ public final class JooqJobQueue implements JobQueue {
 
     @Override
     public Optional<Job> claimNext(Instant now) {
-        return dsl.update(Db.Job.T)
+        // one transaction: the row lock taken by the UPDATE lasts until the read, so no requeue and
+        // reclaim can slip in between and hand this worker another attempt's number
+        return dsl.transactionResult(cfg -> claimIn(DSL.using(cfg), now));
+    }
+
+    private Optional<Job> claimIn(DSLContext tx, Instant now) {
+        return tx.update(Db.Job.T)
                 .set(Db.Job.STATUS, JobStatus.RUNNING.name())
                 .set(Db.Job.ATTEMPTS, Db.Job.ATTEMPTS.plus(1))
                 .set(Db.Job.STARTED_AT, Sql.ts(now))
@@ -90,7 +96,7 @@ public final class JooqJobQueue implements JobQueue {
                 .returning(Db.Job.ID)
                 .fetchOptional(Db.Job.ID)
                 // the hand-declared table has no field list, so the full row is read back by id
-                .flatMap(this::find);
+                .flatMap(id -> tx.select().from(Db.Job.T).where(Db.Job.ID.eq(id)).fetchOptional(this::toJob));
     }
 
     @Override

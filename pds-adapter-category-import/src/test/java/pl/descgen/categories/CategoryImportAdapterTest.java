@@ -13,6 +13,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import pl.descgen.core.category.CategoryRecord;
+import pl.descgen.core.common.InvalidInputException;
 
 class CategoryImportAdapterTest {
 
@@ -96,6 +97,38 @@ class CategoryImportAdapterTest {
         }
         try (var files = Files.list(dir.resolve("uploads"))) {
             assertThat(files).isEmpty();
+        }
+    }
+
+    @Test
+    void rejectsStructuredValuesAndOtherWrapperShapes() {
+        assertThatThrownBy(() -> reader.read(in("{\"categories\":{\"entry\":{\"id\":\"1\",\"name\":\"a\"}}}")))
+                .hasMessageContaining("must be an array");
+        assertThatThrownBy(() -> reader.read(in("[{\"id\":{\"v\":1},\"name\":\"a\"}]")))
+                .isInstanceOf(InvalidInputException.class).hasMessageContaining("plain values");
+        assertThatThrownBy(() -> reader.read(in("[{\"id\":\"2\",\"name\":\"a\",\"parent\":{\"id\":[1]}}]")))
+                .hasMessageContaining("plain values");
+        assertThatThrownBy(() -> reader.read(in("[{\"id\":\"2\",\"name\":\"a\",\"leaf\":{}}]")))
+                .hasMessageContaining("leaf must be true or false");
+        assertThat(reader.read(in("[{\"id\":2,\"name\":\"a\",\"leaf\":null}]")))
+                .containsExactly(new CategoryRecord("2", null, "a", false));
+    }
+
+    @Test
+    void unreadableDumpsAreInvalidDumps() throws IOException {
+        try (InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("reset");
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                throw new IOException("reset");
+            }
+        }) {
+            assertThatThrownBy(() -> reader.read(broken)).isInstanceOfSatisfying(InvalidInputException.class,
+                    e -> assertThat(e.code()).isEqualTo("CATEGORY_DUMP_INVALID"));
         }
     }
 }

@@ -65,8 +65,17 @@ final class ModelOutput {
         if (value == null || value.isNull()) {
             return null;
         }
-        String text = value.asString().strip();
+        String text = scalar(value, field).strip();
         return text.isEmpty() ? null : text;
+    }
+
+    /** Text of a scalar; an object or array where text belongs is an unusable answer, worth a new sample. */
+    static String scalar(JsonNode value, String field) {
+        if (!value.isValueNode()) {
+            throw new TransientFailureException("model answer has " + value.getNodeType().name()
+                    .toLowerCase(Locale.ROOT) + " where text belongs (" + field + ")");
+        }
+        return value.asString();
     }
 
     static List<String> strings(JsonNode node, String field) {
@@ -74,7 +83,7 @@ final class ModelOutput {
         JsonNode array = node.get(field);
         if (array != null && array.isArray()) {
             array.forEach(v -> {
-                String s = v.asString().strip();
+                String s = scalar(v, field).strip();
                 if (!s.isEmpty()) {
                     out.add(s);
                 }
@@ -154,7 +163,7 @@ final class ModelOutput {
         List<String> out = new ArrayList<>();
         JsonNode texts = root.get("texts");
         if (texts != null && texts.isArray()) {
-            texts.forEach(t -> out.add(t.asString()));
+            texts.forEach(t -> out.add(scalar(t, "texts")));
         }
         return out;
     }
