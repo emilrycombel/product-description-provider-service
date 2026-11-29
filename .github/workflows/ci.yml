@@ -26,7 +26,7 @@ jobs:
           for csv in */target/site/jacoco/jacoco.csv; do
             [ -f "$csv" ] || continue
             echo "== $csv (class, branches missed/covered, lines missed/covered)"
-            awk -F, 'NR > 1 && ($6 > 0 || $8 > 0) {print $6 "\t" $3 "\t" $6 "/" $7 "\t" $8 "/" $9}' "$csv" | sort -rn | cut -f2- | head -25
+            python3 -c 'import csv,sys; rows=[r for r in csv.DictReader(open(sys.argv[1])) if int(r["BRANCH_MISSED"]) or int(r["LINE_MISSED"])]; rows.sort(key=lambda r: -int(r["BRANCH_MISSED"])); [print(r["PACKAGE"]+"."+r["CLASS"], r["BRANCH_MISSED"]+"/"+r["BRANCH_COVERED"], r["LINE_MISSED"]+"/"+r["LINE_COVERED"]) for r in rows[:30]]' "$csv"
           done
       - name: Upload test reports
         if: failure()
