@@ -65,13 +65,13 @@ public class ProductController {
                     mediaType = "application/json",
                     examples = @ExampleObject(value = ApiExamples.EXTRACTION_REQUEST)))
     @ApiResponses({
-                @ApiResponse(
-                        responseCode = "202",
-                        description = "Job accepted (or the identical active job reused). Poll the job in Location.",
-                        headers = @Header(name = "Location", description = "URL of the job"),
-                        content = @Content(
-                                mediaType = "application/json",
-                                examples = @ExampleObject(value = ApiExamples.TICKET)))
+            @ApiResponse(
+                    responseCode = "202",
+                    description = "Job accepted (or the identical active job reused). Poll the job in Location.",
+                    headers = @Header(name = "Location", description = "URL of the job"),
+                    content = @Content(
+                            mediaType = "application/json",
+                            examples = @ExampleObject(value = ApiExamples.TICKET)))
     })
     @PutMapping(path = "/structured-data", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, @Nullable Object>> extract(@PathVariable String externalId,
@@ -168,13 +168,13 @@ public class ProductController {
                     mediaType = "application/json",
                     examples = @ExampleObject(value = ApiExamples.DESCRIPTION_REQUEST)))
     @ApiResponses({
-                @ApiResponse(
-                        responseCode = "202",
-                        description = "Job accepted (or the identical active job reused). Poll the job in Location.",
-                        headers = @Header(name = "Location", description = "URL of the job"),
-                        content = @Content(
-                                mediaType = "application/json",
-                                examples = @ExampleObject(value = ApiExamples.TICKET)))
+            @ApiResponse(
+                    responseCode = "202",
+                    description = "Job accepted (or the identical active job reused). Poll the job in Location.",
+                    headers = @Header(name = "Location", description = "URL of the job"),
+                    content = @Content(
+                            mediaType = "application/json",
+                            examples = @ExampleObject(value = ApiExamples.TICKET)))
     })
     @PutMapping(path = "/description", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, @Nullable Object>> generate(@PathVariable String externalId,
