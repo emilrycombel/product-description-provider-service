@@ -41,8 +41,23 @@ public final class CategoryImportJobHandler implements JobHandler {
         if (!(job.request() instanceof JobRequest.ImportCategories request)) {
             throw new IllegalArgumentException("not a category import job: " + job.id());
         }
+        CategoryTreeBuilder.Result tree;
+        try {
+            tree = builder.build(read(request.stagedFile()));
+        } catch (InvalidInputException e) {
+            // the dump itself is bad: no retry will succeed, so the upload is not kept
+            staging.delete(request.stagedFile());
+            throw e;
+        }
+        CategoryRepository.ImportStats stats = categories.replaceAll(tree.categories(), clock.instant());
+        staging.delete(request.stagedFile());
+        return ResultPaths.categories() + "?inserted=" + stats.inserted() + "&updated=" + stats.updated()
+                + "&retired=" + stats.retired() + "&warnings=" + tree.warnings().size();
+    }
+
+    private List<CategoryRecord> read(String stagedFile) {
         List<CategoryRecord> records;
-        try (InputStream in = staging.open(request.stagedFile())) {
+        try (InputStream in = staging.open(stagedFile)) {
             records = reader.read(in);
         } catch (IOException e) {
             throw new InvalidInputException("CATEGORY_DUMP_INVALID", "cannot read the dump: " + e.getMessage(), e);
@@ -50,10 +65,6 @@ public final class CategoryImportJobHandler implements JobHandler {
         if (records.isEmpty()) {
             throw new InvalidInputException("CATEGORY_DUMP_INVALID", "the dump contains no categories");
         }
-        CategoryTreeBuilder.Result tree = builder.build(records);
-        CategoryRepository.ImportStats stats = categories.replaceAll(tree.categories(), clock.instant());
-        staging.delete(request.stagedFile());
-        return ResultPaths.categories() + "?inserted=" + stats.inserted() + "&updated=" + stats.updated()
-                + "&retired=" + stats.retired() + "&warnings=" + tree.warnings().size();
+        return records;
     }
 }

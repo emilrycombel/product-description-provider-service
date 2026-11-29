@@ -85,6 +85,16 @@ public final class LlmAdminService implements LlmAdministration {
             throw new InvalidInputException("UNKNOWN_ENDPOINT",
                     "endpoint '" + model.endpointName() + "' does not exist");
         }
+        // the same rule as setStageDefault: a stage default must keep the capabilities its stage needs
+        List<LlmStage> broken = defaults.findAll().entrySet().stream()
+                .filter(e -> e.getValue().equals(model.name()))
+                .map(Map.Entry::getKey)
+                .filter(stage -> !model.supports(stage.requiredCapabilities()))
+                .toList();
+        if (!broken.isEmpty()) {
+            throw new InvalidInputException("MISSING_CAPABILITY", "model '" + model.name()
+                    + "' is the default for " + broken + " and would lose capabilities those stages need");
+        }
         LlmModel toSave = model.withVersion(models.find(model.name()).map(m -> m.version() + 1).orElse(1));
         models.save(toSave);
         return toSave;

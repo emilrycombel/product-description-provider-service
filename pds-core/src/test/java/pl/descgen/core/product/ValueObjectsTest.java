@@ -36,6 +36,10 @@ class ValueObjectsTest {
     void externalAndCategoryIds() {
         assertThat(ExternalId.of("SKU-1.a:b_c").toString()).isEqualTo("SKU-1.a:b_c");
         assertThatThrownBy(() -> ExternalId.of("has space")).isInstanceOf(InvalidInputException.class);
+        // "." and ".." would be normalised away in the URLs built from the id
+        assertThatThrownBy(() -> ExternalId.of(".")).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> ExternalId.of("..")).isInstanceOf(InvalidInputException.class);
+        assertThat(ExternalId.of(".a").value()).isEqualTo(".a");
         assertThat(CategoryId.of("257689").toString()).isEqualTo("257689");
         assertThatThrownBy(() -> CategoryId.of("")).isInstanceOf(InvalidInputException.class);
         assertThatThrownBy(() -> Names.requireValid("model", "Upper")).hasMessageContaining("model name");

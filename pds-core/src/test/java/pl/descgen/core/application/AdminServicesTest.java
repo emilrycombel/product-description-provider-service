@@ -229,4 +229,18 @@ class AdminServicesTest {
                 .hasMessageContaining("not an active leaf");
         assertThat(ExtractedFact.class).isNotNull();
     }
+
+    @Test
+    void modelUpdatesCannotBreakTheStagesTheyServe() {
+        world.llmAdmin.setStageDefault(LlmStage.VISION, "vision");
+        LlmModel withoutVision = new LlmModel("vision", "lmstudio", "qwen2.5-vl-7b-instruct",
+                ModelParameters.DEFAULT, Set.of(Capability.JSON_SCHEMA), 0);
+
+        assertThatThrownBy(() -> world.llmAdmin.saveModel(withoutVision))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("default for [VISION]");
+        assertThat(world.llmAdmin.model("vision").capabilities()).contains(Capability.VISION);
+        assertThat(world.llmAdmin.saveModel(new LlmModel("vision", "lmstudio", "qwen3-vl", ModelParameters.DEFAULT,
+                Set.of(Capability.VISION), 0)).version()).isEqualTo(2);
+    }
 }
