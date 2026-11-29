@@ -163,11 +163,16 @@ final class Dtos {
         static final int DEFAULT_TIMEOUT_SECONDS = 120;
 
         LlmEndpoint toDomain(String name) {
+            return toDomain(name, null);
+        }
+
+        /** The stored key fills in an omitted one before validation, so updates may leave keys out. */
+        LlmEndpoint toDomain(String name, @Nullable ApiKey storedKey) {
             LlmProvider type = parseEnum(LlmProvider.class, provider, "provider");
             String url = baseUrl != null ? baseUrl : type.defaultBaseUrl()
                     .orElseThrow(() -> new InvalidInputException("baseUrl is required for " + type));
             return new LlmEndpoint(name, type, URI.create(url),
-                    apiKey == null || apiKey.isBlank() ? null : new ApiKey(apiKey),
+                    apiKey == null || apiKey.isBlank() ? storedKey : new ApiKey(apiKey),
                     extraHeaders == null ? Map.of() : extraHeaders,
                     Duration.ofSeconds(timeoutSeconds == null ? DEFAULT_TIMEOUT_SECONDS : timeoutSeconds),
                     maxConcurrency == null ? 1 : maxConcurrency, 0);

@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.llm.ApiKey;
+import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ProbeResult;
 import pl.descgen.core.port.in.CategoryAdministration;
@@ -77,7 +79,12 @@ public class AdminController {
     @PutMapping(path = "/llm-endpoints/{name}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, @Nullable Object> saveEndpoint(@PathVariable String name,
             @RequestBody Dtos.EndpointRequest request) {
-        return Responses.endpoint(llm.saveEndpoint(request.toDomain(name)));
+        return Responses.endpoint(llm.saveEndpoint(request.toDomain(name, storedKey(name))));
+    }
+
+    private @Nullable ApiKey storedKey(String name) {
+        return llm.endpoints().stream().filter(e -> e.name().equals(name)).findFirst()
+                .map(LlmEndpoint::apiKey).orElse(null);
     }
 
     @DeleteMapping("/llm-endpoints/{name}")

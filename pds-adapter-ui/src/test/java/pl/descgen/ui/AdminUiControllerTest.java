@@ -151,6 +151,20 @@ class AdminUiControllerTest {
                         Map.entry("img-2", URI.create("https://cdn/2.jpg")));
     }
 
+    @Test
+    void invalidBaseUrlsAreFormErrorsAndStoredKeysSurviveBlankFields() throws Exception {
+        mvc.perform(post("/admin/llm/endpoints").param("name", "bad").param("provider", "OPENAI_COMPATIBLE")
+                .param("baseUrl", "http://host/a b")).andExpect(view().name("admin/error"));
+        Assertions.assertThat(world.llmAdmin.endpoints()).noneMatch(e -> "bad".equals(e.name()));
+
+        mvc.perform(post("/admin/llm/endpoints").param("name", "oa").param("provider", "OPENAI")
+                .param("apiKey", "sk-1")).andExpect(redirectedUrl("/admin/llm"));
+        mvc.perform(post("/admin/llm/endpoints").param("name", "oa").param("provider", "OPENAI")
+                .param("apiKey", "").param("maxConcurrency", "3")).andExpect(redirectedUrl("/admin/llm"));
+        Assertions.assertThat(world.llmAdmin.endpoint("oa").apiKey()).isNotNull();
+        Assertions.assertThat(world.llmAdmin.endpoint("oa").maxConcurrency()).isEqualTo(3);
+    }
+
     private static ProductImage image(String id, List<URI> urls) {
         return new ProductImage(id, "h-" + id, 0, 10, 10, urls, "image/jpeg", null);
     }

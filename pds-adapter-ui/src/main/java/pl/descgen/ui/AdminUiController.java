@@ -24,6 +24,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.DomainException;
 import pl.descgen.core.common.ExternalId;
+import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.description.HtmlRenderer;
 import pl.descgen.core.llm.ApiKey;
 import pl.descgen.core.llm.Capability;
@@ -102,9 +103,18 @@ public class AdminUiController {
             @RequestParam(defaultValue = "120") int timeoutSeconds,
                     @RequestParam(defaultValue = "1") int maxConcurrency,
             RedirectAttributes flash) {
-        String url = baseUrl == null || baseUrl.isBlank() ? provider.defaultBaseUrl().orElse("") : baseUrl;
-        llm.saveEndpoint(new LlmEndpoint(name, provider, URI.create(url),
-                apiKey == null || apiKey.isBlank() ? null : new ApiKey(apiKey), Map.of(),
+        String url = baseUrl == null || baseUrl.isBlank() ? provider.defaultBaseUrl().orElse("") : baseUrl.strip();
+        URI uri;
+        try {
+            uri = URI.create(url);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidInputException("INVALID_INPUT", "base URL is not a valid URL: " + url, e);
+        }
+        // a blank key field keeps the stored key, as in the REST API
+        ApiKey stored = llm.endpoints().stream().filter(e -> e.name().equals(name)).findFirst()
+                .map(LlmEndpoint::apiKey).orElse(null);
+        llm.saveEndpoint(new LlmEndpoint(name, provider, uri,
+                apiKey == null || apiKey.isBlank() ? stored : new ApiKey(apiKey), Map.of(),
                 Duration.ofSeconds(timeoutSeconds), maxConcurrency, 0));
         flash.addFlashAttribute(MESSAGE, "Endpoint " + name + " saved");
         return "redirect:/admin/llm";

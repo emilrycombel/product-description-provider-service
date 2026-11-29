@@ -20,6 +20,7 @@ import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobRequest;
 import pl.descgen.core.job.JobStatus;
 import pl.descgen.core.job.JobType;
+import pl.descgen.core.llm.ApiKey;
 import pl.descgen.core.llm.Capability;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmModel;
@@ -111,6 +112,15 @@ class RestMappingTest {
         assertThatThrownBy(() -> new Dtos.EndpointRequest("nonsense", null, null, null, null, null).toDomain("x"))
                 .isInstanceOf(InvalidInputException.class).hasMessageContaining("provider must be one of")
                 .hasCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void openAiUpdatesMayOmitTheStoredKey() {
+        Dtos.EndpointRequest update = new Dtos.EndpointRequest("openai", null, null, null, null, null);
+
+        assertThat(update.toDomain("o", new ApiKey("sk-stored")).apiKey()).isEqualTo(new ApiKey("sk-stored"));
+        assertThatThrownBy(() -> update.toDomain("o", null)).isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("requires an API key");
     }
 
     @Test

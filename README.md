@@ -49,7 +49,8 @@ pds-e2e-tests                Testcontainers PostgreSQL + WireMock model server, 
 
 ```bash
 mvn verify                 # unit + integration + e2e tests, all quality gates
-mvn verify -Pfast          # skip static analysis, run tests only
+mvn verify -Pfast          # unit tests only: skips Checkstyle, PMD, CPD, SpotBugs, JaCoCo and the ITs
+                           # (Error Prone and NullAway still run, they are part of compilation)
 mvn -pl pds-core test      # the domain alone, no Docker needed
 mvn sonar:sonar -Dsonar.host.url=… -Dsonar.token=…
 ```
@@ -76,7 +77,7 @@ java -jar pds-bootstrap/target/pds-bootstrap-*-exec.jar
 |---|---|---|
 | `PDS_DB_URL` | `jdbc:postgresql://localhost:5432/pds` | JDBC URL |
 | `PDS_DB_USER` / `PDS_DB_PASSWORD` | `pds` / `pds` | Database credentials |
-| `PDS_ENCRYPTION_KEY` | none | Base64 32-byte key used to encrypt LLM API keys. Required before storing a key. |
+| `PDS_ENCRYPTION_KEY` | none | Base64 32-byte key used to encrypt LLM API keys. Required to start the service. |
 | `PDS_BIND_ADDRESS` | `127.0.0.1` | Interface to listen on |
 | `PDS_PORT` | `8080` | HTTP port |
 | `PDS_WORKER_THREADS` | `4` | Job workers |
@@ -87,12 +88,17 @@ Never commit a real encryption key or API key.
 ## First steps
 
 ```bash
-# 1. An endpoint and two models on one LM Studio server
+# 1. An endpoint, two models on that one LM Studio server, and the stage defaults
 curl -X PUT localhost:8080/api/v1/llm-endpoints/lmstudio -H 'Content-Type: application/json' \
   -d '{"provider":"LM_STUDIO","baseUrl":"http://10.0.0.5:1234/v1","maxConcurrency":1}'
 curl -X PUT localhost:8080/api/v1/llm-models/qwen-vl -H 'Content-Type: application/json' \
   -d '{"endpoint":"lmstudio","remoteModelId":"qwen2.5-vl-7b","capabilities":["VISION","JSON_SCHEMA"]}'
+curl -X PUT localhost:8080/api/v1/llm-models/bielik -H 'Content-Type: application/json' \
+  -d '{"endpoint":"lmstudio","remoteModelId":"bielik-11b-v2.3-instruct","capabilities":["JSON_SCHEMA"]}'
+# VISION and CATEGORY fall back to EXTRACTION; DESCRIPTION and POLISH need their own defaults
 curl -X PUT localhost:8080/api/v1/llm-defaults/EXTRACTION -H 'Content-Type: application/json' -d '{"model":"qwen-vl"}'
+curl -X PUT localhost:8080/api/v1/llm-defaults/DESCRIPTION -H 'Content-Type: application/json' -d '{"model":"qwen-vl"}'
+curl -X PUT localhost:8080/api/v1/llm-defaults/POLISH -H 'Content-Type: application/json' -d '{"model":"bielik"}'
 
 # 2. Import the Allegro category dump
 curl -F file=@categories.json localhost:8080/api/v1/categories:import

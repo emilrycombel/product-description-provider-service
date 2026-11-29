@@ -43,17 +43,17 @@
         <h2>Models</h2>
         <table>
             <tr><th>Name</th><th>Endpoint</th><th>Remote id</th><th>Capabilities</th><th></th></tr>
-            <tr th:each="m : ${models}">
+            <tr th:each="m, row : ${models}">
                 <td th:text="${m.name()}"></td>
                 <td th:text="${m.endpointName()}"></td>
                 <td><code th:text="${m.remoteModelId()}"></code></td>
                 <td th:text="${#strings.setJoin(m.capabilities(), ', ')}"></td>
                 <td>
-                    <button th:attr="hx-post=@{/admin/llm/models/{n}/test(n=${m.name()})},hx-target='#probe-' + ${m.name()}">Test</button>
+                    <button th:attr="hx-post=@{/admin/llm/models/{n}/test(n=${m.name()})},hx-target='#probe-' + ${row.index}">Test</button>
                     <form class="inline" method="post" th:action="@{/admin/llm/models/{n}/delete(n=${m.name()})}">
                         <button>Delete</button>
                     </form>
-                    <div th:id="'probe-' + ${m.name()}"></div>
+                    <div th:id="'probe-' + ${row.index}"></div>
                 </td>
             </tr>
         </table>
