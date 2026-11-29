@@ -1,5 +1,11 @@
 package pl.descgen.rest;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,18 +54,54 @@ public class ProductController {
                 .body(Responses.ticket(ticket));
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_STRUCTURED,
+            summary = "Extract structured data from supplier sources",
+            description = "Starts an extraction job: identifies the product, extracts facts from every text and image, "
+                    + "ignores facts about other objects shown in images (e.g. the phone under a screen protector), "
+                    + "deduplicates images and merges the facts. The result is a new structured-data version.")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(
+                    mediaType = "application/json",
+                    examples = @ExampleObject(value = ApiExamples.EXTRACTION_REQUEST)))
+    @ApiResponses({
+                @ApiResponse(
+                        responseCode = "202",
+                        description = "Job accepted (or the identical active job reused). Poll the job in Location.",
+                        headers = @Header(name = "Location", description = "URL of the job"),
+                        content = @Content(
+                                mediaType = "application/json",
+                                examples = @ExampleObject(value = ApiExamples.TICKET)))
+    })
     @PutMapping(path = "/structured-data", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, @Nullable Object>> extract(@PathVariable String externalId,
             @RequestBody Dtos.ExtractionRequest request) {
         return accepted(structured.submitExtraction(ExternalId.of(externalId), request.toDomain()));
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_STRUCTURED,
+            summary = "Latest structured data",
+            description = "The newest structured-data version of the product, with facts, conflicts, images and "
+                    + "warnings.")
+    @ApiResponses(
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "OK",
+                    content = @Content(
+                            mediaType = "application/json",
+                            examples = @ExampleObject(value = ApiExamples.STRUCTURED_DATA))))
     @GetMapping("/structured-data")
     public Map<String, @Nullable Object> latestStructuredData(@PathVariable String externalId) {
         ExternalId id = ExternalId.of(externalId);
         return Responses.structuredData(structured.latest(id), structured.galleryUrls(id));
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_STRUCTURED,
+            summary = "One structured-data version",
+            description = "A specific, immutable version. Gallery URLs are matched to this version's images "
+                    + "by content.")
     @GetMapping("/structured-data/versions/{version}")
     public Map<String, @Nullable Object> structuredDataVersion(@PathVariable String externalId,
             @PathVariable int version) {
@@ -70,6 +112,15 @@ public class ProductController {
     }
 
     /** JSON Merge Patch of facts: a list sets values, {@code null} removes the key. */
+    @Operation(
+            tags = OpenApiDocumentation.TAG_STRUCTURED,
+            summary = "Correct facts (JSON Merge Patch)",
+            description = "A list replaces a fact's values, null removes the fact. Creates a new version; a concurrent "
+                    + "correction of the same version fails with 409 and must be retried.")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(
+                    mediaType = "application/merge-patch+json",
+                    examples = @ExampleObject(value = ApiExamples.FACT_PATCH)))
     @PatchMapping(path = "/structured-data", consumes = {"application/merge-patch+json",
         MediaType.APPLICATION_JSON_VALUE})
     public Map<String, @Nullable Object> patchFacts(@PathVariable String externalId,
@@ -80,6 +131,10 @@ public class ProductController {
         return Responses.structuredData(structured.patchFacts(id, domain), structured.galleryUrls(id));
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_STRUCTURED,
+            summary = "Set the category",
+            description = "Sets the Allegro category as a new version and remembers the choice for similar products.")
     @PutMapping(path = "/category", consumes = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, @Nullable Object> setCategory(@PathVariable String externalId,
             @RequestBody Dtos.CategoryRequest request) {
@@ -88,6 +143,12 @@ public class ProductController {
                 structured.galleryUrls(id));
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_STRUCTURED,
+            summary = "Set an image's gallery URL",
+            description = "Stores the Allegro gallery URL of an image of the latest version; required before rendering "
+                    + "format=allegro.")
+    @ApiResponses(@ApiResponse(responseCode = "204", description = "Stored"))
     @PutMapping(path = "/images/{imageId}/gallery-url", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> setGalleryUrl(@PathVariable String externalId, @PathVariable String imageId,
             @RequestBody Dtos.GalleryUrlRequest request) {
@@ -95,6 +156,26 @@ public class ProductController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_DESCRIPTIONS,
+            summary = "Generate a description",
+            description = "Starts a description job for the latest (or a chosen) structured-data version: Polish text "
+                    + "and HTML with emoji, validated against Allegro's rules, optionally proof-read, and reusing a "
+                    + "collection template when one fits. The query parameter model is a shorthand for "
+                    + "models.DESCRIPTION.")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(
+                    mediaType = "application/json",
+                    examples = @ExampleObject(value = ApiExamples.DESCRIPTION_REQUEST)))
+    @ApiResponses({
+                @ApiResponse(
+                        responseCode = "202",
+                        description = "Job accepted (or the identical active job reused). Poll the job in Location.",
+                        headers = @Header(name = "Location", description = "URL of the job"),
+                        content = @Content(
+                                mediaType = "application/json",
+                                examples = @ExampleObject(value = ApiExamples.TICKET)))
+    })
     @PutMapping(path = "/description", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, @Nullable Object>> generate(@PathVariable String externalId,
             @RequestParam(name = "model", required = false) @Nullable String model,
@@ -104,12 +185,35 @@ public class ProductController {
         return accepted(descriptions.submit(ExternalId.of(externalId), body.toDomain(model)));
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_DESCRIPTIONS,
+            summary = "Latest description",
+            description = "format=hal (default) returns the HAL resource with links to the structured data it was "
+                    + "written from; format=allegro returns the exact Allegro description JSON (needs gallery URLs "
+                    + "for every image, otherwise 409); format=html returns a simple HTML page with a lang attribute.")
+    @ApiResponses(
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "The description in the requested format",
+                    content = {
+                        @Content(
+                                mediaType = "application/hal+json",
+                                examples = @ExampleObject(name = "hal", value = ApiExamples.DESCRIPTION)),
+                        @Content(
+                                mediaType = "application/json",
+                                examples = @ExampleObject(name = "allegro", value = ApiExamples.ALLEGRO)),
+                        @Content(mediaType = "text/html")
+                    }))
     @GetMapping("/description")
     public ResponseEntity<?> latestDescription(@PathVariable String externalId,
             @RequestParam(name = "format", defaultValue = "hal") String format) {
         return render(descriptions.latest(ExternalId.of(externalId)), format);
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_DESCRIPTIONS,
+            summary = "One description version",
+            description = "Same formats as the latest description.")
     @GetMapping("/description/versions/{version}")
     public ResponseEntity<?> descriptionVersion(@PathVariable String externalId, @PathVariable int version,
             @RequestParam(name = "format", defaultValue = "hal") String format) {

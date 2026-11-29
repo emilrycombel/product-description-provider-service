@@ -21,17 +21,23 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -120,6 +126,42 @@ class ProductDescriptionFlowIT {
         MODEL_SERVER.stubFor(post(urlEqualTo("/v1/chat/completions"))
                 .withRequestBody(containing(schemaName))
                 .willReturn(okJson(body)));
+    }
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    RequestMappingHandlerMapping mappings;
+
+    /** Every /api endpoint must be in the OpenAPI document, each operation with a summary and a tag. */
+    @Test
+    void openApiDocumentsEveryEndpoint() throws IOException, InterruptedException {
+        JsonNode paths = json("GET", "/v3/api-docs", null).get("paths");
+        List<String> missing = new ArrayList<>();
+        mappings.getHandlerMethods().keySet().forEach(info -> {
+            if (info.getPathPatternsCondition() == null) {
+                return;
+            }
+            for (String pattern : info.getPathPatternsCondition().getPatternValues()) {
+                if (!pattern.startsWith("/api/")) {
+                    continue;
+                }
+                for (RequestMethod method : info.getMethodsCondition().getMethods()) {
+                    JsonNode operation = paths.path(pattern).path(method.name().toLowerCase(Locale.ROOT));
+                    if (operation.isMissingNode() || operation.path("summary").asString("").isBlank()
+                            || operation.path("tags").isEmpty() || operation.path("responses").path("400")
+                            .isMissingNode()) {
+                        missing.add(method + " " + pattern);
+                    }
+                }
+            }
+        });
+
+        assertThat(missing).as("undocumented operations").isEmpty();
+        assertThat(paths.size()).isGreaterThan(30);
+        HttpResponse<String> ui = send("GET", "/swagger-ui/index.html", null, null);
+        assertThat(ui.statusCode()).isEqualTo(200);
+        assertThat(ui.body()).containsIgnoringCase("swagger");
+        assertThat(send("GET", "/v3/api-docs.yaml", null, null).body()).contains("openapi: 3.1");
     }
 
     private HttpResponse<String> send(String method, String path, String body, String contentType)

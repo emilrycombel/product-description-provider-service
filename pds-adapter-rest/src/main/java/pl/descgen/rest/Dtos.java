@@ -1,6 +1,7 @@
 package pl.descgen.rest;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -57,7 +58,17 @@ final class Dtos {
      * @param mediaType  media type of inline bytes
      * @param galleryUrl Allegro gallery URL if already uploaded
      */
-    record ImageDto(@Nullable String url, @Nullable String base64, @Nullable String mediaType,
+    @Schema(description = "One image: either a URL to fetch or inline base64 bytes.")
+    record ImageDto(
+            @Schema(
+                    description = "Image URL (http or https; private and loopback addresses are refused).",
+                    example = "https://cdn.supplier-a.example/p/123/1.jpg")
+            @Nullable String url,
+            @Schema(description = "Inline image bytes, base64. Use instead of url.") @Nullable String base64,
+            @Schema(description = "Media type of the inline bytes.", example = "image/jpeg") @Nullable String mediaType,
+            @Schema(
+                    description = "Allegro gallery URL, if the image is already uploaded there.",
+                    example = "https://a.allegroimg.com/original/11/abc.jpg")
             @Nullable String galleryUrl) {
 
         SourceImage toDomain() {
@@ -74,8 +85,22 @@ final class Dtos {
      * @param descriptions descriptions
      * @param images       images
      */
-    record SourceDto(String supplierId, @Nullable String language, @Nullable List<String> titles,
-            @Nullable List<String> descriptions, @Nullable List<ImageDto> images) {
+    @Schema(description = "One supplier's data for the product, in any language.")
+    record SourceDto(
+            @Schema(
+                    description = "Supplier id; used for supplier priorities and provenance.",
+                    example = "hurtownia-a",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String supplierId,
+            @Schema(
+                    description = "Language hint (BCP 47); detected when omitted.",
+                    example = "de")
+            @Nullable String language,
+            @Schema(description = "Product titles.") @Nullable List<String> titles,
+            @Schema(description = "Product descriptions, plain text or HTML.") @Nullable List<String> descriptions,
+            @Schema(
+                    description = "Product images; duplicates across suppliers are merged.")
+            @Nullable List<ImageDto> images) {
 
         SourceBundle toDomain() {
             return new SourceBundle(supplierId, language, titles == null ? List.of() : titles,
@@ -91,7 +116,19 @@ final class Dtos {
      * @param categoryId optional caller-chosen category
      * @param models     optional model per stage
      */
-    record ExtractionRequest(List<SourceDto> sources, @Nullable String categoryId,
+    @Schema(description = "Build structured data from one or more supplier sources.")
+    record ExtractionRequest(
+            @Schema(
+                    description = "Supplier sources; at least one.",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            List<SourceDto> sources,
+            @Schema(
+                    description = "Allegro category to use instead of automatic assignment.",
+                    example = "257936")
+            @Nullable String categoryId,
+            @Schema(
+                    description = "Model name per stage (EXTRACTION, VISION, CATEGORY), overriding the defaults.",
+                    example = "{\"VISION\": \"qwen-vl\"}")
             @Nullable Map<String, String> models) {
 
         JobRequest.Extraction toDomain() {
@@ -111,8 +148,30 @@ final class Dtos {
      * @param polish                default true
      * @param templateMode          AUTO, FORCE_NEW or NONE; default AUTO
      */
-    record DescriptionRequest(@Nullable Integer structuredDataVersion, @Nullable String language,
-            @Nullable Map<String, String> models, @Nullable Boolean polish, @Nullable String templateMode) {
+    @Schema(description = "Generate a description; every field is optional.")
+    record DescriptionRequest(
+            @Schema(
+                    description = "Structured-data version to describe; default the latest.",
+                    example = "3")
+            @Nullable Integer structuredDataVersion,
+            @Schema(
+                    description = "Output language; only pl-PL is supported.",
+                    example = "pl-PL")
+            @Nullable String language,
+            @Schema(
+                    description = "Model name per stage (DESCRIPTION, POLISH).",
+                    example = "{\"DESCRIPTION\": \"writer\"}")
+            @Nullable Map<String, String> models,
+            @Schema(
+                    description = "Run the Polish proof-reading pass; default true.",
+                    example = "true")
+            @Nullable Boolean polish,
+            @Schema(
+                    description = "AUTO reuses a collection template when one fits, FORCE_NEW writes a new one, NONE "
+                            + "never uses one.",
+                    example = "AUTO",
+                    allowableValues = {"AUTO", "FORCE_NEW", "NONE"})
+            @Nullable String templateMode) {
 
         JobRequest.GenerateDescription toDomain(@Nullable String modelShorthand) {
             ModelSelection selection = Dtos.models(models);
@@ -135,7 +194,13 @@ final class Dtos {
      *
      * @param categoryId Allegro leaf category id
      */
-    record CategoryRequest(String categoryId) {
+    @Schema(description = "Set the product's Allegro category.")
+    record CategoryRequest(
+            @Schema(
+                    description = "Allegro leaf category id.",
+                    example = "257936",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String categoryId) {
     }
 
     /**
@@ -143,7 +208,13 @@ final class Dtos {
      *
      * @param url https URL in the offer gallery
      */
-    record GalleryUrlRequest(String url) {
+    @Schema(description = "Gallery URL of an image, needed for the Allegro rendering.")
+    record GalleryUrlRequest(
+            @Schema(
+                    description = "https URL of the image in the offer gallery.",
+                    example = "https://a.allegroimg.com/original/11/abc.jpg",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String url) {
     }
 
     /**
@@ -156,8 +227,33 @@ final class Dtos {
      * @param timeoutSeconds per call, default 120
      * @param maxConcurrency parallel calls, default 1
      */
-    record EndpointRequest(String provider, @Nullable String baseUrl, @Nullable String apiKey,
-            @Nullable Map<String, String> extraHeaders, @Nullable Integer timeoutSeconds,
+    @Schema(description = "Create or update a named LLM endpoint.")
+    record EndpointRequest(
+            @Schema(
+                    description = "Server kind; decides the default base URL.",
+                    example = "LM_STUDIO",
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    allowableValues = {"OPENAI", "LITELLM", "LM_STUDIO", "LLAMA_CPP", "OPENAI_COMPATIBLE"})
+            String provider,
+            @Schema(
+                    description = "OpenAI-compatible base URL ending in /v1; default per provider.",
+                    example = "http://10.0.0.5:1234/v1")
+            @Nullable String baseUrl,
+            @Schema(
+                    description = "API key; write-only and stored encrypted. Omit on update to keep the stored key. "
+                            + "Refused for plain-http endpoints on other hosts unless "
+                            + "pds.llm.allow-api-keys-over-http is set.")
+            @Nullable String apiKey,
+            @Schema(
+                    description = "Extra HTTP headers sent with every call.")
+            @Nullable Map<String, String> extraHeaders,
+            @Schema(
+                    description = "Timeout per call in seconds; default 120.",
+                    example = "120")
+            @Nullable Integer timeoutSeconds,
+            @Schema(
+                    description = "Parallel calls allowed on this endpoint; default 1.",
+                    example = "1")
             @Nullable Integer maxConcurrency) {
 
         static final int DEFAULT_TIMEOUT_SECONDS = 120;
@@ -189,8 +285,31 @@ final class Dtos {
      * @param maxRetries      default 1
      * @param capabilities    VISION, JSON_SCHEMA, JSON_MODE
      */
-    record ModelRequest(String endpoint, String remoteModelId, @Nullable Double temperature,
-            @Nullable Integer maxOutputTokens, @Nullable Integer maxRetries, @Nullable List<String> capabilities) {
+    @Schema(description = "Create or update a named model on an endpoint.")
+    record ModelRequest(
+            @Schema(
+                    description = "Name of the endpoint serving the model.",
+                    example = "lmstudio",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String endpoint,
+            @Schema(
+                    description = "Model id on that server, as listed by GET /llm-endpoints/{name}/remote-models.",
+                    example = "qwen2.5-vl-7b-instruct",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String remoteModelId,
+            @Schema(description = "Sampling temperature, 0.0 to 2.0.", example = "0.2") @Nullable Double temperature,
+            @Schema(
+                    description = "Output token limit, 64 to 200000.",
+                    example = "4096")
+            @Nullable Integer maxOutputTokens,
+            @Schema(
+                    description = "Retries of a failed call, 0 to 5; default 1.",
+                    example = "1")
+            @Nullable Integer maxRetries,
+            @Schema(
+                    description = "What the model supports; VISION is needed for image reading.",
+                    example = "[\"VISION\", \"JSON_SCHEMA\"]")
+            @Nullable List<String> capabilities) {
 
         LlmModel toDomain(String name) {
             Set<Capability> caps = EnumSet.noneOf(Capability.class);
@@ -207,7 +326,13 @@ final class Dtos {
      *
      * @param model model name
      */
-    record StageDefaultRequest(String model) {
+    @Schema(description = "Default model of a stage.")
+    record StageDefaultRequest(
+            @Schema(
+                    description = "Model name.",
+                    example = "qwen-vl",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String model) {
     }
 
     /**
@@ -218,7 +343,28 @@ final class Dtos {
      * @param isDefault make it the stage default
      * @param body      first version text
      */
-    record PromptCreateRequest(String name, String stage, @Nullable Boolean isDefault, String body) {
+    @Schema(description = "A new prompt with its first version.")
+    record PromptCreateRequest(
+            @Schema(
+                    description = "Unique prompt name.",
+                    example = "etui-telefony",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String name,
+            @Schema(
+                    description = "Stage the prompt is for.",
+                    example = "DESCRIPTION",
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    allowableValues = {"EXTRACTION", "VISION", "CATEGORY", "DESCRIPTION", "POLISH"})
+            String stage,
+            @Schema(
+                    description = "Make it the default prompt of its stage.",
+                    example = "false")
+            @Nullable Boolean isDefault,
+            @Schema(
+                    description = "Prompt text. The output contract is appended by the service, so it need not "
+                            + "describe JSON.",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String body) {
     }
 
     /**
@@ -226,7 +372,9 @@ final class Dtos {
      *
      * @param body text
      */
-    record PromptVersionRequest(String body) {
+    @Schema(description = "A new version of a prompt.")
+    record PromptVersionRequest(
+            @Schema(description = "Prompt text.", requiredMode = Schema.RequiredMode.REQUIRED) String body) {
     }
 
     /**
@@ -234,7 +382,13 @@ final class Dtos {
      *
      * @param prompt prompt name
      */
-    record AssignPromptRequest(String prompt) {
+    @Schema(description = "Assign a prompt to a category; subcategories inherit it.")
+    record AssignPromptRequest(
+            @Schema(
+                    description = "Prompt name.",
+                    example = "etui-telefony",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String prompt) {
     }
 
     /**
@@ -242,7 +396,13 @@ final class Dtos {
      *
      * @param keys fact keys
      */
-    record VariantKeysRequest(List<String> keys) {
+    @Schema(description = "Fact keys that may differ between products sharing a collection template.")
+    record VariantKeysRequest(
+            @Schema(
+                    description = "Fact keys.",
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    example = "[\"color\", \"compatibleModels\", \"ean\", \"sku\"]")
+            List<String> keys) {
     }
 
     /**

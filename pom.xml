@@ -45,6 +45,8 @@
         <jspecify.version>1.0.0</jspecify.version>
         <archunit.version>1.4.1</archunit.version>
         <wiremock.version>3.13.1</wiremock.version>
+        <!-- springdoc 3.x is the line for Spring Boot 4 -->
+        <springdoc.version>3.1.1</springdoc.version>
 
         <!-- Quality tooling -->
         <errorprone.version>2.45.0</errorprone.version>
@@ -67,6 +69,11 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc.version}</version>
+            </dependency>
             <dependency>
                 <groupId>dev.langchain4j</groupId>
                 <artifactId>langchain4j-bom</artifactId>

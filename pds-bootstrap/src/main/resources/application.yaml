@@ -24,6 +24,19 @@ server:
   # The service has no authentication by design: bind it to an internal interface only.
   address: ${PDS_BIND_ADDRESS:127.0.0.1}
 
+springdoc:
+  # Same listener as the API; switch both off with PDS_OPENAPI_ENABLED=false.
+  api-docs:
+    enabled: ${PDS_OPENAPI_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${PDS_OPENAPI_ENABLED:true}
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha
+  # only the JSON API, not the admin UI pages
+  paths-to-match: /api/**
+
 management:
   endpoints:
     web:
