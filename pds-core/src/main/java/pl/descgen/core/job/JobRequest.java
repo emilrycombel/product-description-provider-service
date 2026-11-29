@@ -10,7 +10,7 @@ import pl.descgen.core.template.TemplateMode;
 
 /**
  * Payload of a job. Records with stable {@code toString()} (lists, enum maps), so the request hash
- * is the SHA-256 of {@link #toString()}.
+ * is the SHA-256 of {@code toString()}.
  */
 public sealed interface JobRequest
         permits JobRequest.Extraction, JobRequest.GenerateDescription, JobRequest.ImportCategories {
