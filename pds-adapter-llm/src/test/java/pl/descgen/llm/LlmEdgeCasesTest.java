@@ -47,13 +47,11 @@ import pl.descgen.core.testing.CoreWorld;
 @WireMockTest
 class LlmEdgeCasesTest {
 
-    private static final String COMPLETION = "{\"id\":\"c\",\"object\":\"chat.completion\",\"created\":1,"
-            + "\"model\":\"m\",\"choices\":[{\"index\":0,\"finish_reason\":\"stop\",\"message\":{\"role\":"
-            + "\"assistant\",\"content\":%s}}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,"
-            + "\"total_tokens\":2}}";
-
     private static String completion(String content) {
-        return COMPLETION.formatted(ModelOutput.json(content));
+        return ModelOutput.json(Map.of("id", "c", "object", "chat.completion", "created", 1, "model", "m",
+                "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
+                        "message", Map.of("role", "assistant", "content", content))),
+                "usage", Map.of("prompt_tokens", 1, "completion_tokens", 1, "total_tokens", 2)));
     }
 
     private static LlmEndpoint endpoint(String baseUrl, int maxConcurrency) {
