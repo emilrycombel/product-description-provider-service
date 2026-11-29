@@ -81,7 +81,8 @@ public final class JsonCategoryDumpReader implements CategoryDumpReader {
         String parentId = parent != null && parent.isObject() ? text(parent.get("id")) : text(node.get("parentId"));
         JsonNode leaf = node.get("leaf");
         if (leaf != null && !leaf.isNull() && !leaf.isBoolean()) {
-            throw new InvalidInputException("CATEGORY_DUMP_INVALID", "entry " + position + ": leaf must be true or false");
+            throw new InvalidInputException("CATEGORY_DUMP_INVALID",
+                    "entry " + position + ": leaf must be true or false");
         }
         return new CategoryRecord(id, parentId, name, leaf != null && leaf.asBoolean());
     }

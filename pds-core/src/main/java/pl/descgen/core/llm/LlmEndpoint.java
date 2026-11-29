@@ -60,7 +60,6 @@ public record LlmEndpoint(
         return new LlmEndpoint(name, provider, baseUrl, apiKey, extraHeaders, timeout, maxConcurrency, newVersion);
     }
 
-    /** Keeps the stored key when an update omits it (keys are write-only). */
     /** True when an API key would travel unencrypted: plain http to a host other than this machine. */
     public boolean sendsKeyInCleartext() {
         return apiKey != null && "http".equals(baseUrl.getScheme()) && !isLoopback(baseUrl.getHost());
@@ -75,6 +74,7 @@ public record LlmEndpoint(
                 || "[::1]".equals(h) || "::1".equals(h);
     }
 
+    /** Keeps the stored key when an update omits it (keys are write-only). */
     public LlmEndpoint withApiKeyIfAbsent(@Nullable ApiKey existing) {
         if (apiKey != null || existing == null) {
             return this;

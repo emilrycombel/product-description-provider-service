@@ -258,7 +258,8 @@ class JooqRepositoriesIT {
     void endpointsWithoutApiKeysAreStoredAsSuch() {
         JooqLlmEndpointRepository endpoints = new JooqLlmEndpointRepository(dsl,
                 new AesGcmSecretCipher(Base64.getEncoder().encodeToString(new byte[32])));
-        LlmEndpoint local = new LlmEndpoint("local", LlmProvider.LM_STUDIO, URI.create("http://lmstudio.internal:1234/v1"),
+        LlmEndpoint local = new LlmEndpoint("local", LlmProvider.LM_STUDIO,
+                URI.create("http://lmstudio.internal:1234/v1"),
                 null, Map.of(), Duration.ofSeconds(5), 1, 0);
 
         endpoints.save(local);
