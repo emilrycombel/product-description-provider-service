@@ -31,8 +31,8 @@ public record SourceBundle(String supplierId, @Nullable String language, List<St
         if (titles.isEmpty() && descriptions.isEmpty() && images.isEmpty()) {
             throw new InvalidInputException("source " + supplierId + " has no titles, descriptions or images");
         }
-        int chars = titles.stream().mapToInt(String::length).sum()
-                + descriptions.stream().mapToInt(String::length).sum();
+        long chars = titles.stream().mapToLong(String::length).sum()
+                + descriptions.stream().mapToLong(String::length).sum();
         if (chars > MAX_TEXT_CHARS) {
             throw new InvalidInputException("source " + supplierId + " exceeds " + MAX_TEXT_CHARS + " characters");
         }
