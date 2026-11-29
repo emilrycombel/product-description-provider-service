@@ -78,7 +78,9 @@ class CategoryImportAdapterTest {
     void stagingReportsIoFailuresAndCleansUp(@TempDir Path dir) throws IOException {
         Path file = Files.writeString(dir.resolve("not-a-directory"), "x");
         LocalFileStaging staging = new LocalFileStaging(dir.resolve("uploads"));
-        InputStream failing = new InputStream() {
+        assertThatThrownBy(() -> new LocalFileStaging(file.resolve("sub")))
+                .isInstanceOf(java.io.UncheckedIOException.class).hasMessageContaining("staging directory");
+        try (InputStream failing = new InputStream() {
             @Override
             public int read() throws IOException {
                 throw new IOException("disk on fire");
@@ -88,12 +90,10 @@ class CategoryImportAdapterTest {
             public int read(byte[] buffer, int offset, int length) throws IOException {
                 throw new IOException("disk on fire");
             }
-        };
-
-        assertThatThrownBy(() -> new LocalFileStaging(file.resolve("sub")))
-                .isInstanceOf(java.io.UncheckedIOException.class).hasMessageContaining("staging directory");
-        assertThatThrownBy(() -> staging.stage(failing, 10))
-                .isInstanceOf(java.io.UncheckedIOException.class).hasMessageContaining("cannot stage upload");
+        }) {
+            assertThatThrownBy(() -> staging.stage(failing, 10))
+                    .isInstanceOf(java.io.UncheckedIOException.class).hasMessageContaining("cannot stage upload");
+        }
         try (var files = Files.list(dir.resolve("uploads"))) {
             assertThat(files).isEmpty();
         }
