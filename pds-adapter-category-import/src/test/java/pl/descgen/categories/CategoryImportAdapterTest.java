@@ -83,6 +83,11 @@ class CategoryImportAdapterTest {
             public int read() throws IOException {
                 throw new IOException("disk on fire");
             }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                throw new IOException("disk on fire");
+            }
         };
 
         assertThatThrownBy(() -> new LocalFileStaging(file.resolve("sub")))
