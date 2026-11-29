@@ -9,6 +9,9 @@ import org.jspecify.annotations.Nullable;
 /** Small conversions shared by the repositories. */
 final class Sql {
 
+    /** Guards against cause cycles, which Throwable allows. */
+    private static final int MAX_CAUSE_DEPTH = 32;
+
     private static final String UNIQUE_VIOLATION = "23505";
 
     private Sql() {
@@ -31,9 +34,6 @@ final class Sql {
     }
 
     /** True when the cause chain holds a PostgreSQL unique violation (after any exception translation). */
-    /** Guards against cause cycles, which Throwable allows. */
-    private static final int MAX_CAUSE_DEPTH = 32;
-
     static boolean isUniqueViolation(Throwable error) {
         int depth = 0;
         for (@Nullable Throwable current = error; current != null && depth < MAX_CAUSE_DEPTH;

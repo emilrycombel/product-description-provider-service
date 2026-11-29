@@ -14,6 +14,9 @@ import pl.descgen.core.common.TransientFailureException;
  */
 final class Failures {
 
+    /** Guards against cause cycles, which Throwable allows. */
+    private static final int MAX_CAUSE_DEPTH = 32;
+
     private static final Set<String> TRANSIENT_MARKERS = Set.of("timeout", "ratelimit", "internalserver",
             "retriable", "serviceunavailable", "connect", "overloaded");
 
@@ -29,9 +32,6 @@ final class Failures {
         }
         return new InvalidInputException("MODEL_CALL_FAILED", what + " failed: " + summary(error));
     }
-
-    /** Guards against cause cycles, which Throwable allows. */
-    private static final int MAX_CAUSE_DEPTH = 32;
 
     static boolean isTransient(Throwable error) {
         int depth = 0;
