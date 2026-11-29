@@ -143,16 +143,20 @@ class RestApiTest {
                 .andExpect(status().isBadRequest());
     }
 
-    @Test
-    void olderStructuredDataVersionsMatchGalleryUrlsByImageContent() throws Exception {
-        storeGlassWithImage();
+    /** Version 2 puts a new photo first, so the v1 image (sha "h") becomes img-2. */
+    private void saveReorderedVersion2() {
         StructuredData v1 = world.structured.findVersion(ExternalId.of("GLASS-1"), 1).orElseThrow();
-        // version 2 puts a new photo first, so the v1 image (sha "h") is now img-2
         world.structured.save(new StructuredData(java.util.UUID.randomUUID(), v1.externalId(), 2,
                 v1.sourceBundleId(), v1.categoryId(), v1.facts(), List.of(), List.of(
                         new ProductImage("img-1", "new", 0, 10, 10, List.of(), "image/jpeg", null),
                         new ProductImage("img-2", "h", 0, 10, 10, List.of(), "image/jpeg", null)),
                 List.of(), Map.of(), v1.createdAt()));
+    }
+
+    @Test
+    void olderStructuredDataVersionsMatchGalleryUrlsByImageContent() throws Exception {
+        storeGlassWithImage();
+        saveReorderedVersion2();
         world.galleries.set(ExternalId.of("GLASS-1"), "img-2", "https://a.allegroimg.com/h.jpg");
 
         mvc.perform(get("/api/v1/products/GLASS-1/structured-data/versions/1"))
@@ -172,12 +176,7 @@ class RestApiTest {
         mvc.perform(put("/api/v1/products/GLASS-1/description").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"polish\": false, \"templateMode\": \"none\"}")).andExpect(status().isAccepted());
         world.runner.runNext();
-        StructuredData v1 = world.structured.findVersion(ExternalId.of("GLASS-1"), 1).orElseThrow();
-        world.structured.save(new StructuredData(java.util.UUID.randomUUID(), v1.externalId(), 2,
-                v1.sourceBundleId(), v1.categoryId(), v1.facts(), List.of(), List.of(
-                        new ProductImage("img-1", "new", 0, 10, 10, List.of(), "image/jpeg", null),
-                        new ProductImage("img-2", "h", 0, 10, 10, List.of(), "image/jpeg", null)),
-                List.of(), Map.of(), v1.createdAt()));
+        saveReorderedVersion2();
         world.galleries.set(ExternalId.of("GLASS-1"), "img-1", "https://a.allegroimg.com/new.jpg");
         world.galleries.set(ExternalId.of("GLASS-1"), "img-2", "https://a.allegroimg.com/h.jpg");
 
