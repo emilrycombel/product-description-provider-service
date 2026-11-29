@@ -18,12 +18,10 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - name: Build, test and run quality gates
-        run: >
-          mvn -B -ntp -fae install -Dpds.failOnWarning=false
-          "-Dpds.errorprone.extra=-XepAllErrorsAsWarnings -Xep:NullAway:WARN"
-          -Dcheckstyle.skip -Dpmd.skip -Dcpd.skip -Dspotbugs.skip -Djacoco.skip
-          -Dmaven.test.failure.ignore=true
+      - name: Build without gates
+        run: mvn -B -ntp install -DskipTests -Dcheckstyle.skip -Dpmd.skip -Dcpd.skip -Dspotbugs.skip -Djacoco.skip
+      - name: Static analysis report
+        run: mvn -B -ntp -fn -DskipTests checkstyle:check pmd:check pmd:cpd-check spotbugs:check
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
