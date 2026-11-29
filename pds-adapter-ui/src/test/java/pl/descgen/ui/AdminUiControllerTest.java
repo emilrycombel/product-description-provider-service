@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
+import java.net.URI;
 import java.util.List;
+import java.util.Map;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,8 @@ import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.job.JobRequest;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ModelSelection;
+import pl.descgen.core.product.ProductImage;
+import pl.descgen.core.product.StructuredData;
 import pl.descgen.core.template.TemplateMode;
 import pl.descgen.core.testing.CoreWorld;
 
@@ -106,5 +110,48 @@ class AdminUiControllerTest {
         mvc.perform(post("/admin/products/P/images/img-1/gallery-url").param("url", "https://x/y.jpg"))
                 .andExpect(view().name("admin/error"));
         mvc.perform(get("/admin/products/NOPE")).andExpect(view().name("admin/error"));
+    }
+
+    @Test
+    void endpointAndModelFormsFillDefaults() throws Exception {
+        mvc.perform(post("/admin/llm/endpoints").param("name", "custom").param("provider", "OPENAI_COMPATIBLE")
+                .param("baseUrl", "https://llm.internal/v1").param("apiKey", "sk-1"))
+                .andExpect(redirectedUrl("/admin/llm"));
+        mvc.perform(post("/admin/llm/endpoints").param("name", "studio").param("provider", "LM_STUDIO")
+                .param("baseUrl", " ").param("apiKey", " "))
+                .andExpect(redirectedUrl("/admin/llm"));
+        mvc.perform(post("/admin/llm/models").param("name", "plain").param("endpoint", "studio")
+                .param("remoteModelId", "qwen"))
+                .andExpect(redirectedUrl("/admin/llm"));
+
+        Assertions.assertThat(world.llmAdmin.endpoint("custom").apiKey()).isNotNull();
+        Assertions.assertThat(world.llmAdmin.endpoint("studio").apiKey()).isNull();
+        Assertions.assertThat(world.llmAdmin.endpoint("studio").baseUrl())
+                .isEqualTo(URI.create("http://localhost:1234/v1"));
+        Assertions.assertThat(world.llmAdmin.model("plain").capabilities()).isEmpty();
+    }
+
+    @Test
+    void blankSearchesStayOnTheirPages() throws Exception {
+        mvc.perform(get("/admin/products").param("externalId", " ")).andExpect(view().name("admin/product-search"));
+        mvc.perform(get("/admin/categories").param("id", " ")).andExpect(model().attributeDoesNotExist("category"));
+    }
+
+    @Test
+    void previewImagesPreferGalleryUrls() {
+        StructuredData base = world.storeData("P", CoreWorld.GLASS, Map.of());
+        StructuredData data = new StructuredData(base.id(), base.externalId(), 1, base.sourceBundleId(),
+                base.categoryId(), base.facts(), List.of(), List.of(
+                        image("img-1", List.of(URI.create("https://cdn/1.jpg"))),
+                        image("img-2", List.of(URI.create("https://cdn/2.jpg"))),
+                        image("img-3", List.of())), List.of(), Map.of(), base.createdAt());
+
+        Assertions.assertThat(AdminUiController.displayUrls(data, Map.of("img-1", "https://a.allegroimg.com/1.jpg")))
+                .containsExactly(Map.entry("img-1", URI.create("https://a.allegroimg.com/1.jpg")),
+                        Map.entry("img-2", URI.create("https://cdn/2.jpg")));
+    }
+
+    private static ProductImage image(String id, List<URI> urls) {
+        return new ProductImage(id, "h-" + id, 0, 10, 10, urls, "image/jpeg", null);
     }
 }

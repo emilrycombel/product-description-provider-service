@@ -149,4 +149,69 @@ class MediaTest {
         assertThat(unknown.width()).isZero();
         assertThat(unknown.sha256()).hasSize(64);
     }
+
+    @Test
+    void refusesUrlsThatAreNotPlainHttp() {
+        SafeImageFetcher fetcher = open();
+
+        assertThatThrownBy(() -> fetcher.fetch(URI.create("ftp://cdn.example/a.png")))
+                .hasMessageContaining("only http and https");
+        assertThatThrownBy(() -> fetcher.fetch(URI.create("cdn.example/a.png")))
+                .hasMessageContaining("only http and https");
+        assertThatThrownBy(() -> fetcher.fetch(URI.create("http:/a.png"))).hasMessageContaining("no host");
+    }
+
+    @Test
+    void classifiesServerAnswersAndMediaTypes(WireMockRuntimeInfo wm) {
+        SafeImageFetcher fetcher = open();
+        stubFor(get(urlEqualTo("/limited")).willReturn(aResponse().withStatus(429)));
+        stubFor(get(urlEqualTo("/octet")).willReturn(aResponse()
+                .withHeader("Content-Type", "application/octet-stream").withBody(new byte[] {1})));
+        stubFor(get(urlEqualTo("/webp")).willReturn(aResponse()
+                .withHeader("Content-Type", "Image/WebP; q=1").withBody(new byte[] {1})));
+        String base = wm.getHttpBaseUrl();
+
+        assertThatThrownBy(() -> fetcher.fetch(URI.create(base + "/limited")))
+                .isInstanceOf(TransientFailureException.class).hasMessageContaining("429");
+        assertThat(fetcher.fetch(URI.create(base + "/octet")).mediaType()).isEqualTo("image/jpeg");
+        assertThat(fetcher.fetch(URI.create(base + "/webp")).mediaType()).isEqualTo("image/webp");
+    }
+
+    @Test
+    void unreachableServersAreTransientFailures() {
+        SafeImageFetcher closedPort = open();
+        SafeImageFetcher publicHost = new SafeImageFetcher(
+                new SafeImageFetcher.Settings(1_000, Duration.ofSeconds(2), false),
+                host -> List.of(InetAddress.ofLiteral("8.8.8.8")));
+
+        assertThatThrownBy(() -> closedPort.fetch(URI.create("http://127.0.0.1:9/a.png")))
+                .isInstanceOf(TransientFailureException.class);
+        // passes the address check, then fails to connect: .invalid never resolves
+        assertThatThrownBy(() -> publicHost.fetch(URI.create("http://images.invalid/a.png")))
+                .isInstanceOf(TransientFailureException.class);
+    }
+
+    @Test
+    @SuppressWarnings("PMD.AvoidUsingHardCodedIP") // the addresses are what is under test
+    void classifiesMoreAddressRanges() {
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("240.0.0.1"))).isTrue();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("224.0.0.1"))).isTrue();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("fe80::1"))).isTrue();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("::"))).isTrue();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("100.63.0.1"))).isFalse();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("100.128.0.1"))).isFalse();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("2001:db8::1"))).isFalse();
+    }
+
+    @Test
+    void truncatedImagesFallBackToTheContentHash() {
+        byte[] png = png(40, 30, true);
+        byte[] truncated = java.util.Arrays.copyOf(png, 60);
+
+        ImageFingerprint fingerprint = new DifferenceHashFingerprinter(10_000_000)
+                .fingerprint(new ImageBlob(truncated, "image/png"));
+
+        assertThat(fingerprint.width()).isZero();
+        assertThat(fingerprint.sha256()).hasSize(64);
+    }
 }
