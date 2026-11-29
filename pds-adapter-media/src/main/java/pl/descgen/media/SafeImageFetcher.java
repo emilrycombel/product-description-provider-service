@@ -15,6 +15,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.TransientFailureException;
 import pl.descgen.core.extraction.ImageBlob;
@@ -29,6 +30,8 @@ import pl.descgen.core.port.out.ImageFetcher;
  * with an egress policy if suppliers are untrusted.
  */
 public final class SafeImageFetcher implements ImageFetcher {
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     static final int MAX_REDIRECTS = 3;
 
@@ -94,11 +97,20 @@ public final class SafeImageFetcher implements ImageFetcher {
 
     @Override
     public ImageBlob fromBase64(String base64, String mediaType) {
+        String compact = WHITESPACE.matcher(base64).replaceAll("");
+        if (compact.length() / 4L * 3 > settings.maxBytes() + 2L) {
+            throw new InvalidInputException("IMAGE_TOO_LARGE",
+                    "inline image exceeds " + settings.maxBytes() + " bytes");
+        }
         byte[] bytes;
         try {
-            bytes = Base64.getMimeDecoder().decode(base64);
+            // The strict decoder: the MIME decoder silently skips characters outside the alphabet.
+            bytes = Base64.getDecoder().decode(compact);
         } catch (IllegalArgumentException e) {
             throw new InvalidInputException("IMAGE_INVALID", "inline image is not valid base64");
+        }
+        if (bytes.length == 0) {
+            throw new InvalidInputException("IMAGE_INVALID", "inline image is empty");
         }
         if (bytes.length > settings.maxBytes()) {
             throw new InvalidInputException("IMAGE_TOO_LARGE",
@@ -169,7 +181,7 @@ public final class SafeImageFetcher implements ImageFetcher {
         if (address instanceof Inet4Address) {
             int first = b[0] & 0xFF;
             int second = b[1] & 0xFF;
-            return first == 0 || first == 100 && second >= 64 && second <= 127 || first >= 240;
+            return first == 0 || (first == 100 && second >= 64 && second <= 127) || first >= 240;
         }
         if (address instanceof Inet6Address) {
             return (b[0] & 0xFE) == 0xFC;

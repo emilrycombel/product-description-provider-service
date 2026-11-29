@@ -190,6 +190,20 @@
                             </path>
                         </annotationProcessorPaths>
                     </configuration>
+                    <executions>
+                        <execution>
+                            <!-- Tests pass null on purpose to check validation, so NullAway is off for them. -->
+                            <id>default-testCompile</id>
+                            <configuration>
+                                <compilerArgs combine.self="override">
+                                    <arg>-Xlint:all,-processing,-serial</arg>
+                                    <arg>-XDcompilePolicy=simple</arg>
+                                    <arg>--should-stop=ifError=FLOW</arg>
+                                    <arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -XepExcludedPaths:.*/generated-sources/.* -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true -XepOpt:NullAway:ExcludedFieldAnnotations=org.mockito.Mock,org.mockito.InjectMocks,org.junit.jupiter.api.io.TempDir -Xep:NullAway:OFF ${pds.errorprone.extra}</arg>
+                                </compilerArgs>
+                            </configuration>
+                        </execution>
+                    </executions>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

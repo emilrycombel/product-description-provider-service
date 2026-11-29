@@ -41,9 +41,9 @@ public final class JsonCategoryDumpReader implements CategoryDumpReader {
         } else if (whole != null && whole.isObject() && whole.has("categories")) {
             whole.get("categories").forEach(node -> out.add(record(node, out.size() + 1)));
         } else {
-            String[] lines = content.split("\\R");
-            for (int i = 0; i < lines.length; i++) {
-                String line = lines[i].strip();
+            List<String> lines = content.lines().toList();
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i).strip();
                 if (line.isEmpty()) {
                     continue;
                 }

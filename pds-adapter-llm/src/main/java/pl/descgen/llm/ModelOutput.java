@@ -200,7 +200,7 @@ final class ModelOutput {
 
     static String uniqueKey(@Nullable String raw, int index, Set<String> used) {
         String base = raw == null ? "" : raw.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]+", "-")
-                .replaceAll("^[^a-z0-9]+", "");
+                .replaceAll("^[^a-z0-9]+|[^a-z0-9]+$", "");
         if (base.isEmpty()) {
             base = "section-" + (index + 1);
         }

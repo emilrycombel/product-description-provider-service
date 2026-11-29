@@ -86,7 +86,7 @@ public final class JooqJobQueue implements JobQueue {
                         .orderBy(Db.Job.RUN_AFTER, Db.Job.CREATED_AT)
                         .limit(1)
                         .forUpdate().skipLocked()))
-                .returning()
+                .returning(DSL.asterisk()) // the hand-declared table has no field list
                 .fetchOptional()
                 .map(this::toJob);
     }

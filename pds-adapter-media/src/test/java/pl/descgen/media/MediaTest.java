@@ -96,7 +96,7 @@ class MediaTest {
                     if (host.equals("nowhere.invalid")) {
                         throw new UnknownHostException(host);
                     }
-                    return List.of(InetAddress.getByName(host.equals("metadata") ? "169.254.169.254" : "10.0.0.5"));
+                    return List.of(InetAddress.ofLiteral(host.equals("metadata") ? "169.254.169.254" : "10.0.0.5"));
                 });
 
         assertThatThrownBy(() -> strict.fetch(URI.create("http://metadata/latest")))
@@ -107,12 +107,12 @@ class MediaTest {
         assertThatThrownBy(() -> strict.fetch(URI.create("file:///etc/passwd"))).hasMessageContaining("only http");
         assertThatThrownBy(() -> strict.fetch(URI.create("http:///x"))).hasMessageContaining("no host");
         assertThatThrownBy(() -> strict.fetch(URI.create("http://nowhere.invalid/x"))).hasMessageContaining("unknown");
-        assertThat(SafeImageFetcher.isBlocked(InetAddress.getByName("100.64.1.1"))).isTrue();
-        assertThat(SafeImageFetcher.isBlocked(InetAddress.getByName("0.1.2.3"))).isTrue();
-        assertThat(SafeImageFetcher.isBlocked(InetAddress.getByName("fd00::1"))).isTrue();
-        assertThat(SafeImageFetcher.isBlocked(InetAddress.getByName("::1"))).isTrue();
-        assertThat(SafeImageFetcher.isBlocked(InetAddress.getByName("8.8.8.8"))).isFalse();
-        assertThat(SafeImageFetcher.isBlocked(InetAddress.getByName("2001:4860:4860::8888"))).isFalse();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("100.64.1.1"))).isTrue();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("0.1.2.3"))).isTrue();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("fd00::1"))).isTrue();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("::1"))).isTrue();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("8.8.8.8"))).isFalse();
+        assertThat(SafeImageFetcher.isBlocked(InetAddress.ofLiteral("2001:4860:4860::8888"))).isFalse();
     }
 
     @Test

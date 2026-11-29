@@ -200,7 +200,7 @@ class RestApiTest {
         mvc.perform(post("/api/v1/categories:import").contentType(MediaType.APPLICATION_JSON).content("[]"))
                 .andExpect(status().isAccepted());
         mvc.perform(multipart("/api/v1/categories:import")
-                        .file(new MockMultipartFile("file", "dump.json", "application/json", "[]".getBytes())))
+                        .file(new MockMultipartFile("file", "dump.json", "application/json", "[]".getBytes(java.nio.charset.StandardCharsets.UTF_8))))
                 .andExpect(status().isConflict());
 
         mvc.perform(get("/api/v1/templates")).andExpect(jsonPath("$", hasSize(0)));
