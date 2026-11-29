@@ -16,14 +16,16 @@ import pl.descgen.core.product.StructuredData;
  */
 public final class Fingerprinter {
 
+    private static final int CANONICAL_CAPACITY = 512;
+
     public Optional<String> fingerprint(StructuredData data, Set<String> variantKeys, UUID promptVersionId) {
         CategoryId category = data.categoryId();
         if (category == null || data.fact(FactKeys.PRODUCT_TYPE).isEmpty() || data.fact(FactKeys.BRAND).isEmpty()) {
             return Optional.empty();
         }
-        StringBuilder canonical = new StringBuilder()
-                .append("category=").append(category.value()).append('\n')
-                .append("prompt=").append(promptVersionId).append('\n');
+        StringBuilder canonical = new StringBuilder(CANONICAL_CAPACITY)
+                .append("category=").append(category.value())
+                .append("\nprompt=").append(promptVersionId).append('\n');
         for (Fact fact : data.facts()) {
             if (variantKeys.contains(fact.key()) || VariantKeys.ALWAYS_EXCLUDED.contains(fact.key())) {
                 continue;

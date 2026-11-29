@@ -36,7 +36,7 @@ public record StructuredData(UUID id, ExternalId externalId, int version, UUID s
         conflicts = List.copyOf(conflicts);
         images = List.copyOf(images);
         warnings = List.copyOf(warnings);
-        EnumMap<LlmStage, String> copy = new EnumMap<>(LlmStage.class);
+        Map<LlmStage, String> copy = new EnumMap<>(LlmStage.class);
         copy.putAll(models);
         models = Map.copyOf(copy);
     }

@@ -16,7 +16,7 @@ public record GenerationInfo(Map<LlmStage, String> models, boolean polished, boo
         int repairTurns) {
 
     public GenerationInfo {
-        EnumMap<LlmStage, String> copy = new EnumMap<>(LlmStage.class);
+        Map<LlmStage, String> copy = new EnumMap<>(LlmStage.class);
         copy.putAll(models);
         models = Map.copyOf(copy);
     }

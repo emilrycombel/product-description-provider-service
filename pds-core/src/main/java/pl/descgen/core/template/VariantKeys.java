@@ -1,7 +1,7 @@
 package pl.descgen.core.template;
 
+import java.util.HashSet;
 import java.util.Set;
-import java.util.TreeSet;
 import pl.descgen.core.product.FactKeys;
 
 /** Shipped default variant keys: what differs between products of one collection. */
@@ -18,7 +18,7 @@ public final class VariantKeys {
     }
 
     public static Set<String> normalize(Set<String> keys) {
-        TreeSet<String> out = new TreeSet<>();
+        Set<String> out = new HashSet<>();
         for (String key : keys) {
             String k = key.strip();
             if (!k.isEmpty()) {

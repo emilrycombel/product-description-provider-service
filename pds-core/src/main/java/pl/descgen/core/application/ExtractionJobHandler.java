@@ -68,6 +68,7 @@ public final class ExtractionJobHandler implements JobHandler {
     private final FactMerger merger = new FactMerger();
     private final ImageDeduplicator deduplicator;
 
+    @SuppressWarnings("PMD.ExcessiveParameterList") // one port per collaborator, wired once at startup
     public ExtractionJobHandler(ProductRepository products, SourceBundleRepository bundles,
             StructuredDataRepository structured, GalleryUrlRepository galleries, ImageFetcher fetcher,
             ImageFingerprinter fingerprinter, LlmGateway llm, ModelResolver models, PromptResolver prompts,
@@ -125,25 +126,10 @@ public final class ExtractionJobHandler implements JobHandler {
                 facts.addAll(llm.extractTextFacts(source, identity, extractionPrompt, extraction));
             }
         }
-        List<ProductImage> productImages = new ArrayList<>();
+        List<ProductImage> productImages = List.of();
         if (vision != null) {
             used.put(LlmStage.VISION, vision.model().name());
-            String visionPrompt = prompts.resolve(LlmStage.VISION, null).version().body();
-            List<String> attributes = AttributeCatalog.forProductType(identity.productType());
-            for (int i = 0; i < images.size(); i++) {
-                ImageDeduplicator.Unique image = images.get(i);
-                String imageId = "img-" + (i + 1);
-                ImageReading reading = llm.analyseImage(imageId, image.blob(), image.supplierId(), identity,
-                        attributes, visionPrompt, vision);
-                facts.addAll(reading.facts());
-                productImages.add(new ProductImage(imageId, image.fingerprint().sha256(),
-                        image.fingerprint().perceptualHash(), image.fingerprint().width(),
-                        image.fingerprint().height(), image.sourceUrls(), image.blob().mediaType(),
-                        reading.analysis()));
-                if (image.galleryUrl() != null) {
-                    galleries.set(externalId, imageId, image.galleryUrl());
-                }
-            }
+            productImages = analyseImages(externalId, images, identity, vision, facts);
         }
 
         MergeResult merged = merger.merge(facts, suppliers.priorities());
@@ -164,6 +150,30 @@ public final class ExtractionJobHandler implements JobHandler {
         structured.save(new StructuredData(ids.newId(), externalId, version, bundleId, assignment.categoryId(),
                 finalFacts, merged.conflicts(), productImages, warnings, used, now));
         return ResultPaths.structuredData(externalId, version);
+    }
+
+    /** Reads every unique image with the vision model; its facts are added to {@code facts}. */
+    private List<ProductImage> analyseImages(ExternalId externalId, List<ImageDeduplicator.Unique> images,
+            ProductIdentity identity, ResolvedModel vision, List<ExtractedFact> facts) {
+        String visionPrompt = prompts.resolve(LlmStage.VISION, null).version().body();
+        List<String> attributes = AttributeCatalog.forProductType(identity.productType());
+        List<ProductImage> productImages = new ArrayList<>();
+        for (int i = 0; i < images.size(); i++) {
+            ImageDeduplicator.Unique image = images.get(i);
+            String imageId = "img-" + (i + 1);
+            ImageReading reading = llm.analyseImage(imageId, image.blob(), image.supplierId(), identity,
+                    attributes, visionPrompt, vision);
+            facts.addAll(reading.facts());
+            productImages.add(new ProductImage(imageId, image.fingerprint().sha256(),
+                    image.fingerprint().perceptualHash(), image.fingerprint().width(),
+                    image.fingerprint().height(), image.sourceUrls(), image.blob().mediaType(),
+                    reading.analysis()));
+            String galleryUrl = image.galleryUrl();
+            if (galleryUrl != null) {
+                galleries.set(externalId, imageId, galleryUrl);
+            }
+        }
+        return productImages;
     }
 
     private List<ImageDeduplicator.Unique> collectImages(List<SourceBundle> sources, List<String> warnings) {

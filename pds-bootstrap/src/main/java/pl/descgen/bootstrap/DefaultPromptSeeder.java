@@ -48,7 +48,7 @@ public class DefaultPromptSeeder implements ApplicationRunner {
 
     static String read(LlmStage stage) {
         String path = "prompts/" + stage.name().toLowerCase(Locale.ROOT) + ".md";
-        try (InputStream in = DefaultPromptSeeder.class.getClassLoader().getResourceAsStream(path)) {
+        try (InputStream in = DefaultPromptSeeder.class.getResourceAsStream("/" + path)) {
             if (in == null) {
                 throw new IllegalStateException("missing classpath resource " + path);
             }

@@ -36,7 +36,7 @@ final class Dtos {
         try {
             return Enum.valueOf(type, value.strip().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new InvalidInputException(field + " must be one of " + EnumSet.allOf(type));
+            throw new InvalidInputException("INVALID_INPUT", field + " must be one of " + EnumSet.allOf(type), e);
         }
     }
 

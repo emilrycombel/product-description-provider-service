@@ -21,4 +21,18 @@
     <Match>
         <Bug pattern="CT_CONSTRUCTOR_THROW"/>
     </Match>
+    <!-- Case-folding here compares ASCII protocol tokens (URI schemes and hosts, enum-like JSON values) with
+         Locale.ROOT; no security decision depends on Unicode normalisation. -->
+    <Match>
+        <Bug pattern="IMPROPER_UNICODE"/>
+        <Or>
+            <Class name="pl.descgen.media.SafeImageFetcher"/>
+            <Class name="pl.descgen.llm.ModelOutput"/>
+        </Or>
+    </Match>
+    <!-- Adapters translate library failures into domain exceptions at the boundary by design. -->
+    <Match>
+        <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION"/>
+        <Class name="pl.descgen.llm.LangChain4jGateway"/>
+    </Match>
 </FindBugsFilter>

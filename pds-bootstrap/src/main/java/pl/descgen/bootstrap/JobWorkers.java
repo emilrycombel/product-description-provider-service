@@ -1,7 +1,8 @@
 package pl.descgen.bootstrap;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
@@ -20,8 +21,8 @@ public class JobWorkers implements SmartLifecycle {
 
     private final JobExecution jobs;
     private final PdsProperties.Worker settings;
-    private final List<Thread> threads = new ArrayList<>();
-    private volatile boolean running;
+    private final List<Thread> threads = new CopyOnWriteArrayList<>();
+    private final AtomicBoolean running = new AtomicBoolean();
 
     public JobWorkers(JobExecution jobs, PdsProperties properties) {
         this.jobs = jobs;
@@ -29,16 +30,20 @@ public class JobWorkers implements SmartLifecycle {
     }
 
     @Override
-    public synchronized void start() {
-        running = true;
+    public void start() {
+        if (!running.compareAndSet(false, true)) {
+            return;
+        }
         for (int i = 0; i < settings.threads(); i++) {
             threads.add(Thread.ofVirtual().name("pds-worker-" + i).start(this::loop));
         }
         LOG.info("started {} job workers", settings.threads());
     }
 
+    // A worker must survive any failure of a single iteration; JobRunner already records job failures.
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     void loop() {
-        while (running) {
+        while (running.get()) {
             boolean worked;
             try {
                 worked = jobs.runNext();
@@ -71,14 +76,16 @@ public class JobWorkers implements SmartLifecycle {
     }
 
     @Override
-    public synchronized void stop() {
-        running = false;
+    public void stop() {
+        if (!running.compareAndSet(true, false)) {
+            return;
+        }
         threads.forEach(Thread::interrupt);
         threads.clear();
     }
 
     @Override
     public boolean isRunning() {
-        return running;
+        return running.get();
     }
 }

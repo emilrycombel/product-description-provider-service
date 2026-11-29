@@ -131,7 +131,7 @@ public final class StructuredDataService implements StructuredDataUseCases {
                 throw new InvalidInputException("gallery URL must be an absolute https URL");
             }
         } catch (URISyntaxException e) {
-            throw new InvalidInputException("gallery URL is not a valid URL: " + e.getMessage());
+            throw new InvalidInputException("INVALID_INPUT", "gallery URL is not a valid URL: " + e.getMessage(), e);
         }
         galleries.set(externalId, imageId, galleryUrl);
     }

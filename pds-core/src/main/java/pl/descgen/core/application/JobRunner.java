@@ -40,7 +40,9 @@ public final class JobRunner implements JobExecution {
         this.baseBackoff = baseBackoff;
     }
 
+    // Any handler failure must end as a recorded job error rather than kill the worker.
     @Override
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     public boolean runNext() {
         Optional<Job> claimed = queue.claimNext(clock.instant());
         if (claimed.isEmpty()) {

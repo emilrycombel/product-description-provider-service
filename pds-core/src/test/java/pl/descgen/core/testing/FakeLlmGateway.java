@@ -70,14 +70,19 @@ public class FakeLlmGateway implements LlmGateway {
         return categoryChoice;
     }
 
+    @SuppressWarnings("PMD.NullAssignment") // null means "no failure armed"
+    private void clearFailure() {
+        failNextDescription = null;
+    }
+
     @Override
     public DescriptionDraft generateDescription(DescriptionPromptInput input, ResolvedModel model) {
         calls.add("description:" + model.model().name());
         descriptionInputs.add(input);
-        if (failNextDescription != null) {
-            RuntimeException e = failNextDescription;
-            failNextDescription = null;
-            throw e;
+        RuntimeException failure = failNextDescription;
+        if (failure != null) {
+            clearFailure();
+            throw failure;
         }
         if (drafts.isEmpty()) {
             throw new IllegalStateException("no draft scripted");

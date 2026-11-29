@@ -164,6 +164,7 @@ public class PdsConfiguration {
     }
 
     @Bean
+    @SuppressWarnings("PMD.ExcessiveParameterList") // the handler's collaborators, injected by Spring
     ExtractionJobHandler extractionJobHandler(JooqProductRepositories products, SafeImageFetcher fetcher,
             DifferenceHashFingerprinter fingerprinter, LlmGateway llm, ModelResolver models, PromptResolver prompts,
             CategoryAssigner assigner, SupplierDirectory suppliers, IdGenerator ids, Clock clock,

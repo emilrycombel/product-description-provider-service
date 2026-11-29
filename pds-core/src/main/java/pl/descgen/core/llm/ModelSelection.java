@@ -16,7 +16,7 @@ public record ModelSelection(Map<LlmStage, String> requested) {
     public static final ModelSelection NONE = new ModelSelection(Map.of());
 
     public ModelSelection {
-        EnumMap<LlmStage, String> copy = new EnumMap<>(LlmStage.class);
+        Map<LlmStage, String> copy = new EnumMap<>(LlmStage.class);
         copy.putAll(requested);
         requested = Collections.unmodifiableMap(copy);
     }

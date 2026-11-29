@@ -49,15 +49,8 @@ public final class HtmlPolicy {
             } else if (c == '>') {
                 out.add("unescaped '>' at position " + i + " (use &gt;)");
             }
-            if (!Character.isWhitespace(c)) {
-                String parent = open.peek();
-                if (parent == null && !inStrayText) {
-                    out.add("text outside of any tag at position " + i);
-                    inStrayText = true;
-                } else if (parent != null && LISTS.contains(parent) && !inStrayText) {
-                    out.add("text directly inside <" + parent + "> at position " + i);
-                    inStrayText = true;
-                }
+            if (!Character.isWhitespace(c) && !inStrayText) {
+                inStrayText = reportStrayText(open.peek(), i, out);
             }
             i++;
         }
@@ -65,6 +58,19 @@ public final class HtmlPolicy {
             out.add("unclosed <" + unclosed + ">");
         }
         return List.copyOf(out).subList(0, Math.min(out.size(), MAX_VIOLATIONS));
+    }
+
+    /** Reports text that is not inside a block element; returns whether it was reported. */
+    private static boolean reportStrayText(@Nullable String parent, int position, Set<String> out) {
+        if (parent == null) {
+            out.add("text outside of any tag at position " + position);
+            return true;
+        }
+        if (LISTS.contains(parent)) {
+            out.add("text directly inside <" + parent + "> at position " + position);
+            return true;
+        }
+        return false;
     }
 
     private static void tag(String raw, Deque<String> open, Set<String> out) {

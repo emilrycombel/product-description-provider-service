@@ -89,19 +89,27 @@ public final class DescriptionValidator {
         Optional<String> sku = data.firstValue(FactKeys.SKU);
         for (DescriptionSection section : sections) {
             for (DescriptionItem.Text text : section.texts()) {
-                Matcher ean = EAN_LIKE.matcher(text.html());
-                while (ean.find()) {
-                    if (!eans.contains(ean.group(1))) {
-                        out.add("EAN-like number " + ean.group(1) + " in the description is not in the data");
-                    }
-                }
-                Matcher label = SKU_LABEL.matcher(text.html());
-                while (label.find()) {
-                    String written = label.group(1) != null ? label.group(1) : label.group(2);
-                    if (sku.isEmpty() || !sku.get().equals(written)) {
-                        out.add("SKU '" + written + "' in the description does not match the data");
-                    }
-                }
+                checkEans(text.html(), eans, out);
+                checkSkus(text.html(), sku, out);
+            }
+        }
+    }
+
+    private static void checkEans(String html, Set<String> eans, List<String> out) {
+        Matcher ean = EAN_LIKE.matcher(html);
+        while (ean.find()) {
+            if (!eans.contains(ean.group(1))) {
+                out.add("EAN-like number " + ean.group(1) + " in the description is not in the data");
+            }
+        }
+    }
+
+    private static void checkSkus(String html, Optional<String> sku, List<String> out) {
+        Matcher label = SKU_LABEL.matcher(html);
+        while (label.find()) {
+            String written = label.group(1) != null ? label.group(1) : label.group(2);
+            if (sku.isEmpty() || !sku.get().equals(written)) {
+                out.add("SKU '" + written + "' in the description does not match the data");
             }
         }
     }

@@ -45,7 +45,7 @@ public final class CategoryImportJobHandler implements JobHandler {
         try (InputStream in = staging.open(request.stagedFile())) {
             records = reader.read(in);
         } catch (IOException e) {
-            throw new InvalidInputException("CATEGORY_DUMP_INVALID", "cannot read the dump: " + e.getMessage());
+            throw new InvalidInputException("CATEGORY_DUMP_INVALID", "cannot read the dump: " + e.getMessage(), e);
         }
         if (records.isEmpty()) {
             throw new InvalidInputException("CATEGORY_DUMP_INVALID", "the dump contains no categories");

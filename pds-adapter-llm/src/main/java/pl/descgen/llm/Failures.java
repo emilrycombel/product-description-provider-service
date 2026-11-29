@@ -30,7 +30,7 @@ final class Failures {
         if (isTransient(error)) {
             return new TransientFailureException(what + " failed temporarily: " + summary(error), error);
         }
-        return new InvalidInputException("MODEL_CALL_FAILED", what + " failed: " + summary(error));
+        return new InvalidInputException("MODEL_CALL_FAILED", what + " failed: " + summary(error), error);
     }
 
     static boolean isTransient(Throwable error) {

@@ -1,6 +1,7 @@
 package pl.descgen.core.application;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -67,32 +68,33 @@ public final class DescriptionPolisher {
         }
         List<String> warnings = new ArrayList<>();
         List<DescriptionSection> out = new ArrayList<>();
-        int index = 0;
-        int applied = 0;
+        Iterator<String> next = polished.iterator();
         for (DescriptionSection section : sections) {
-            if (onlyKeys != null && !onlyKeys.contains(section.sectionKey())) {
-                out.add(section);
+            boolean selected = onlyKeys == null || onlyKeys.contains(section.sectionKey());
+            out.add(selected ? polishSection(section, next, warnings) : section);
+        }
+        // every rejected text adds exactly one warning
+        return new Outcome(out, warnings, originals.size() - warnings.size());
+    }
+
+    private DescriptionSection polishSection(DescriptionSection section, Iterator<String> next,
+            List<String> warnings) {
+        List<DescriptionItem> items = new ArrayList<>();
+        for (DescriptionItem item : section.items()) {
+            if (!(item instanceof DescriptionItem.Text text)) {
+                items.add(item);
                 continue;
             }
-            List<DescriptionItem> items = new ArrayList<>();
-            for (DescriptionItem item : section.items()) {
-                if (item instanceof DescriptionItem.Text text) {
-                    String candidate = polished.get(index++);
-                    String rejection = rejection(text.html(), candidate);
-                    if (rejection == null) {
-                        items.add(new DescriptionItem.Text(candidate));
-                        applied++;
-                    } else {
-                        items.add(text);
-                        warnings.add("polish rejected in " + section.sectionKey() + ": " + rejection);
-                    }
-                } else {
-                    items.add(item);
-                }
+            String candidate = next.next();
+            String rejection = rejection(text.html(), candidate);
+            if (rejection == null) {
+                items.add(new DescriptionItem.Text(candidate));
+            } else {
+                items.add(text);
+                warnings.add("polish rejected in " + section.sectionKey() + ": " + rejection);
             }
-            out.add(section.withItems(items));
         }
-        return new Outcome(out, warnings, applied);
+        return section.withItems(items);
     }
 
     private @Nullable String rejection(String original, String candidate) {

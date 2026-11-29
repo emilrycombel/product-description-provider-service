@@ -145,7 +145,7 @@ class ProductDescriptionFlowIT {
         for (int i = 0; i < 200; i++) {
             JsonNode job = json("GET", path, null);
             String status = job.get("status").asString();
-            if (status.equals("SUCCEEDED") || status.equals("FAILED")) {
+            if ("SUCCEEDED".equals(status) || "FAILED".equals(status)) {
                 assertThat(status).as("job %s", job).isEqualTo("SUCCEEDED");
                 return job;
             }

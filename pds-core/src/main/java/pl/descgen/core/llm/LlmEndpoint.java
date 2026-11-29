@@ -36,7 +36,7 @@ public record LlmEndpoint(
         Objects.requireNonNull(provider, "provider");
         Objects.requireNonNull(baseUrl, "baseUrl");
         String scheme = baseUrl.getScheme();
-        if (scheme == null || !(scheme.equals("http") || scheme.equals("https"))) {
+        if (!"http".equals(scheme) && !"https".equals(scheme)) {
             throw new InvalidInputException("baseUrl must be an http or https URL");
         }
         if (provider.apiKeyRequired() && apiKey == null) {

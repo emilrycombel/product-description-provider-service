@@ -15,12 +15,20 @@
         <!-- Guard clauses for SLF4J are noise with parameterised logging. -->
         <exclude name="GuardLogStatement"/>
     </rule>
+    <rule ref="category/java/bestpractices.xml/LooseCoupling">
+        <properties>
+            <!-- ArchUnit's JavaClasses is its own type, not a collection implementation. -->
+            <property name="allowedTypes" value="com.tngtech.archunit.core.domain.JavaClasses"/>
+        </properties>
+    </rule>
 
     <rule ref="category/java/errorprone.xml">
         <exclude name="AvoidLiteralsInIfCondition"/>
         <exclude name="AvoidDuplicateLiterals"/>
         <!-- Records and immutable value objects are fine without serialVersionUID. -->
         <exclude name="MissingSerialVersionUID"/>
+        <!-- Record-style accessors (field "code", method "code()") are the house style. -->
+        <exclude name="AvoidFieldNameMatchingMethodName"/>
     </rule>
 
     <rule ref="category/java/security.xml"/>
@@ -47,6 +55,8 @@
         <!-- CognitiveComplexity (below) is the complexity gate; these two flag the same methods less precisely. -->
         <exclude name="CyclomaticComplexity"/>
         <exclude name="GodClass"/>
+        <!-- Ports are named interfaces; a single-method port is not meant to be a lambda target. -->
+        <exclude name="ImplicitFunctionalInterface"/>
     </rule>
     <rule ref="category/java/design.xml/CognitiveComplexity">
         <properties>

@@ -2,10 +2,14 @@ package pl.descgen.persistence;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.Record;
+import org.jspecify.annotations.Nullable;
 import pl.descgen.core.llm.ApiKey;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmProvider;
@@ -37,23 +41,19 @@ public final class JooqLlmEndpointRepository implements LlmEndpointRepository {
     public void save(LlmEndpoint e) {
         ApiKey apiKey = e.apiKey();
         byte[] key = apiKey == null ? null : cipher.encrypt(apiKey.value());
+        Map<Field<?>, @Nullable Object> values = new LinkedHashMap<>();
+        values.put(Db.Endpoint.PROVIDER, e.provider().name());
+        values.put(Db.Endpoint.BASE_URL, e.baseUrl().toString());
+        values.put(Db.Endpoint.API_KEY_ENC, key);
+        values.put(Db.Endpoint.EXTRA_HEADERS, json.write(e.extraHeaders()));
+        values.put(Db.Endpoint.TIMEOUT_MS, e.timeout().toMillis());
+        values.put(Db.Endpoint.MAX_CONCURRENCY, e.maxConcurrency());
+        values.put(Db.Endpoint.VERSION, e.version());
         dsl.insertInto(Db.Endpoint.T)
                 .set(Db.Endpoint.NAME, e.name())
-                .set(Db.Endpoint.PROVIDER, e.provider().name())
-                .set(Db.Endpoint.BASE_URL, e.baseUrl().toString())
-                .set(Db.Endpoint.API_KEY_ENC, key)
-                .set(Db.Endpoint.EXTRA_HEADERS, json.write(e.extraHeaders()))
-                .set(Db.Endpoint.TIMEOUT_MS, e.timeout().toMillis())
-                .set(Db.Endpoint.MAX_CONCURRENCY, e.maxConcurrency())
-                .set(Db.Endpoint.VERSION, e.version())
+                .set(values)
                 .onConflict(Db.Endpoint.NAME).doUpdate()
-                .set(Db.Endpoint.PROVIDER, e.provider().name())
-                .set(Db.Endpoint.BASE_URL, e.baseUrl().toString())
-                .set(Db.Endpoint.API_KEY_ENC, key)
-                .set(Db.Endpoint.EXTRA_HEADERS, json.write(e.extraHeaders()))
-                .set(Db.Endpoint.TIMEOUT_MS, e.timeout().toMillis())
-                .set(Db.Endpoint.MAX_CONCURRENCY, e.maxConcurrency())
-                .set(Db.Endpoint.VERSION, e.version())
+                .set(values)
                 .execute();
     }
 

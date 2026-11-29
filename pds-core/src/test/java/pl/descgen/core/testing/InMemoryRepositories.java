@@ -40,6 +40,7 @@ import pl.descgen.core.prompt.PromptVersion;
 import pl.descgen.core.template.CollectionTemplate;
 
 /** In-memory implementations of the repository ports, for unit tests here and in other modules. */
+@SuppressWarnings("PMD.MissingStaticMethodInNonInstantiatableClass") // a namespace for the nested fakes
 public final class InMemoryRepositories {
 
     private InMemoryRepositories() {
@@ -184,6 +185,7 @@ public final class InMemoryRepositories {
 
     /** Prompts. */
     public static final class Prompts implements PromptRepository {
+        @SuppressWarnings("PMD.AvoidFieldNameMatchingTypeName")
         public final Map<UUID, Prompt> prompts = new LinkedHashMap<>();
         public final List<PromptVersion> versions = new ArrayList<>();
         public final Map<CategoryId, UUID> assignments = new HashMap<>();
@@ -269,11 +271,9 @@ public final class InMemoryRepositories {
         @Override
         public List<CategoryId> chain(CategoryId id) {
             List<CategoryId> out = new ArrayList<>();
-            Category current = byId.get(id);
-            while (current != null && !out.contains(current.id())) {
+            for (Category current = byId.get(id); current != null && !out.contains(current.id());
+                    current = current.parentId() == null ? null : byId.get(current.parentId())) {
                 out.add(current.id());
-                CategoryId parent = current.parentId();
-                current = parent == null ? null : byId.get(parent);
             }
             return out;
         }
