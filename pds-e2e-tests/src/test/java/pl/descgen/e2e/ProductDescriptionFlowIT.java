@@ -137,6 +137,7 @@ class ProductDescriptionFlowIT {
     void openApiDocumentsEveryEndpoint() throws IOException, InterruptedException {
         JsonNode paths = json("GET", "/v3/api-docs", null).get("paths");
         List<String> missing = new ArrayList<>();
+        List<String> checked = new ArrayList<>();
         mappings.getHandlerMethods().keySet().forEach(info -> {
             if (info.getPathPatternsCondition() == null) {
                 return;
@@ -146,6 +147,7 @@ class ProductDescriptionFlowIT {
                     continue;
                 }
                 for (RequestMethod method : info.getMethodsCondition().getMethods()) {
+                    checked.add(method + " " + pattern);
                     JsonNode operation = paths.path(pattern).path(method.name().toLowerCase(Locale.ROOT));
                     if (operation.isMissingNode() || operation.path("summary").asString("").isBlank()
                             || operation.path("tags").isEmpty() || operation.path("responses").path("400")
@@ -157,7 +159,8 @@ class ProductDescriptionFlowIT {
         });
 
         assertThat(missing).as("undocumented operations").isEmpty();
-        assertThat(paths.size()).isGreaterThan(30);
+        // the guard against a vacuous pass: the API has over forty operations
+        assertThat(checked).hasSizeGreaterThan(40);
         HttpResponse<String> ui = send("GET", "/swagger-ui/index.html", null, null);
         assertThat(ui.statusCode()).isEqualTo(200);
         assertThat(ui.body()).containsIgnoringCase("swagger");
