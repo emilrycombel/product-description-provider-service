@@ -63,11 +63,10 @@ public record StructuredData(UUID id, ExternalId externalId, int version, UUID s
 
     /** Hash of everything a description depends on: facts and category. */
     public String contentHash() {
-        StringBuilder canonical = new StringBuilder();
-        canonical.append("category=").append(categoryId == null ? "" : categoryId.value()).append('\n');
+        StringBuilder canonical = Hashing.field(new StringBuilder(), categoryId == null ? null : categoryId.value());
+        canonical.append('\n');
         for (Fact f : facts) {
-            canonical.append(f.key()).append('=').append(String.join("\u001f", f.values()))
-                    .append(f.unit() == null ? "" : "|" + f.unit()).append('\n');
+            Hashing.fact(canonical, f.key(), f.values(), f.unit());
         }
         return "sha256:" + Hashing.sha256Hex(canonical.toString());
     }

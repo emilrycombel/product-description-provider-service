@@ -52,21 +52,17 @@ public final class FactMerger {
 
     private static Fact mergeMulti(String key, List<ExtractedFact> group, List<String> warnings) {
         Map<String, Candidate> values = groupByValue(group);
-        Set<String> textSuppliers = new LinkedHashSet<>();
-        for (ExtractedFact f : group) {
-            if (f.provenance().field().isText()) {
-                textSuppliers.add(f.provenance().supplierId());
-            }
-        }
+        Set<String> allSuppliers = new LinkedHashSet<>();
+        group.forEach(f -> allSuppliers.add(f.provenance().supplierId()));
         List<String> display = new ArrayList<>();
         List<Provenance> provenance = new ArrayList<>();
         double confidence = 0.0;
         for (Candidate candidate : values.values()) {
-            display.add(candidate.display);
+            display.add(candidate.displayWithUnit());
             provenance.addAll(candidate.provenance);
-            confidence = Math.max(confidence, candidate.confidence);
+            confidence = Math.max(confidence, candidate.boostedConfidence());
             Set<String> suppliers = candidate.suppliers();
-            if (textSuppliers.size() > 1 && suppliers.size() == 1) {
+            if (allSuppliers.size() > 1 && suppliers.size() == 1) {
                 warnings.add(key + ": '" + candidate.display + "' only from supplier "
                         + suppliers.iterator().next());
             }
@@ -164,9 +160,18 @@ public final class FactMerger {
             return suppliers().stream().mapToInt(priorities::of).max().orElse(0);
         }
 
+        /** Agreement between suppliers raises confidence, capped at 1.0. */
+        double boostedConfidence() {
+            return Math.min(1.0, confidence + AGREEMENT_BONUS * (suppliers().size() - 1));
+        }
+
+        /** List facts carry no unit of their own, so each value keeps its unit in its text. */
+        String displayWithUnit() {
+            return unit == null || unit.isBlank() ? display : display + " " + unit;
+        }
+
         Fact toFact(String key) {
-            double boosted = Math.min(1.0, confidence + AGREEMENT_BONUS * (suppliers().size() - 1));
-            return new Fact(key, List.of(display), unit, provenance, boosted);
+            return new Fact(key, List.of(display), unit, provenance, boostedConfidence());
         }
     }
 }

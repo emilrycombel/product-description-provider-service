@@ -15,8 +15,13 @@ import java.util.regex.Pattern;
 public final class ProtectedTokens {
 
     private static final Pattern TAGS = Pattern.compile("<[^>]*>");
+    private static final Pattern SPACES = Pattern.compile("[\\s\\u00A0]+");
+    /** Units that change the meaning of a number; longer spellings first so "mAh" is not read as "m". */
+    private static final String UNITS = "mAh|kWh|Wh|kW|mW|W|mA|Ah|A|kV|V|GHz|MHz|kHz|Hz|km|cm|mm|µm|μm|nm|m"
+            + "|kg|mg|g|ml|l|L|TB|GB|MB|kB|H|lm|dB|°C|°|%|szt\\.?|pcs|in";
     private static final List<Pattern> PATTERNS = List.of(
-            Pattern.compile("\\d+(?:[.,]\\d+)?\\s?(?:mAh|Wh|kW|W|V|A|mm|cm|m|kg|g|H|GB|TB|Hz|°|%|szt\\.?|pcs)?"
+            // a sign belongs to the quantity unless it joins two numbers, as in the range "10-20"
+            Pattern.compile("(?:(?<![\\p{L}\\d.,])[-+\u2212])?\\d+(?:[.,]\\d+)?\\s?(?:" + UNITS + ")?"
                     + "(?![\\p{L}\\d])"),
             Pattern.compile("\\b(?=[\\p{L}\\d]*\\d)(?=[\\p{L}\\d]*\\p{L})[\\p{L}\\d]+\\b"),
             Pattern.compile("\\b\\p{L}*\\p{Ll}\\p{Lu}[\\p{L}\\d]*"),
@@ -28,11 +33,13 @@ public final class ProtectedTokens {
     /** Token counts in the text, HTML tags ignored. */
     public static Map<String, Integer> extract(String html) {
         String text = TAGS.matcher(html).replaceAll(" ").replace("&nbsp;", " ");
+        // "500  g" after removing markup must read like "500 g"
+        text = SPACES.matcher(text).replaceAll(" ");
         Map<String, Integer> counts = new TreeMap<>();
         for (Pattern pattern : PATTERNS) {
             Matcher m = pattern.matcher(text);
             while (m.find()) {
-                String token = m.group().replace(" ", "").replace(',', '.');
+                String token = m.group().replace(" ", "").replace(',', '.').replace('\u2212', '-');
                 if (!token.isEmpty()) {
                     counts.merge(token, 1, Integer::sum);
                 }

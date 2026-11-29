@@ -22,7 +22,8 @@ public final class DescriptionValidator {
     public static final int MAX_GPSR_CHARS = 5_000;
     private static final Pattern HTML_TAG = Pattern.compile("<\\s*/?\\s*[A-Za-z]");
     private static final Pattern EAN_LIKE = Pattern.compile("(?<!\\d)(\\d{13}|\\d{8})(?!\\d)");
-    private static final Pattern SKU_LABEL = Pattern.compile("SKU:\\s*</b>\\s*([^<\\s]+)|SKU:\\s*([^<\\s]+)");
+    /** "SKU:" followed by its value; formatting tags around label or value are skipped. */
+    private static final Pattern SKU_LABEL = Pattern.compile("SKU:\\s*(?:</?b>\\s*)*([^<\\s]+)");
 
     private final HtmlPolicy htmlPolicy = new HtmlPolicy();
     private final AllegroDescriptionRenderer allegro = new AllegroDescriptionRenderer();
@@ -104,11 +105,16 @@ public final class DescriptionValidator {
         }
     }
 
+    private static String escapeHtml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private static void checkSkus(String html, Optional<String> sku, List<String> out) {
         Matcher label = SKU_LABEL.matcher(html);
         while (label.find()) {
-            String written = label.group(1) != null ? label.group(1) : label.group(2);
-            if (sku.isEmpty() || !sku.get().equals(written)) {
+            String written = label.group(1);
+            // the description is HTML: compare with the SKU escaped the way the renderer escapes text
+            if (sku.isEmpty() || !escapeHtml(sku.get()).equals(written)) {
                 out.add("SKU '" + written + "' in the description does not match the data");
             }
         }

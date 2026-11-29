@@ -39,6 +39,10 @@ public record LlmEndpoint(
         if (!"http".equals(scheme) && !"https".equals(scheme)) {
             throw new InvalidInputException("baseUrl must be an http or https URL");
         }
+        String host = baseUrl.getHost();
+        if (host == null || host.isBlank()) {
+            throw new InvalidInputException("baseUrl must name a server, e.g. http://localhost:1234/v1");
+        }
         if (provider.apiKeyRequired() && apiKey == null) {
             throw new InvalidInputException("provider " + provider + " requires an API key");
         }
