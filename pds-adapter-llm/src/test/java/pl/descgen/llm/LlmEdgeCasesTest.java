@@ -134,9 +134,10 @@ class LlmEdgeCasesTest {
     }
 
     private static void answerWhenReleased(ServerSocket server, CountDownLatch received, CountDownLatch release) {
-        try (Socket socket = server.accept()) {
-            BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(),
-                    StandardCharsets.UTF_8));
+        try (Socket socket = server.accept();
+                BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream(),
+                        StandardCharsets.UTF_8));
+                OutputStream out = socket.getOutputStream()) {
             int length = 0;
             for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine()) {
                 if (line.toLowerCase(Locale.ROOT).startsWith("content-length:")) {
@@ -151,7 +152,6 @@ class LlmEdgeCasesTest {
                 return;
             }
             byte[] body = completion("{\"texts\":[\"ok\"]}").getBytes(StandardCharsets.UTF_8);
-            OutputStream out = socket.getOutputStream();
             out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
                     + "Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.write(body);
