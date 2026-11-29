@@ -2,6 +2,7 @@ package pl.descgen.core.llm;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -57,6 +58,21 @@ public record LlmEndpoint(
 
     public LlmEndpoint withVersion(int newVersion) {
         return new LlmEndpoint(name, provider, baseUrl, apiKey, extraHeaders, timeout, maxConcurrency, newVersion);
+    }
+
+    /** True when an API key would travel unencrypted: plain http to a host other than this machine. */
+    public boolean sendsKeyInCleartext() {
+        return apiKey != null && "http".equals(baseUrl.getScheme()) && !isLoopback(baseUrl.getHost());
+    }
+
+    @SuppressWarnings("PMD.AvoidUsingHardCodedIP") // the loopback addresses are the rule itself
+    private static boolean isLoopback(@Nullable String host) {
+        if (host == null) {
+            return false;
+        }
+        String h = host.toLowerCase(Locale.ROOT);
+        return "localhost".equals(h) || h.endsWith(".localhost") || h.startsWith("127.")
+                || "[::1]".equals(h) || "::1".equals(h);
     }
 
     /** Keeps the stored key when an update omits it (keys are write-only). */
