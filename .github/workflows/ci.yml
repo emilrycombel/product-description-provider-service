@@ -20,6 +20,14 @@ jobs:
           cache: maven
       - name: Build, test and run quality gates
         run: mvn -B -ntp verify
+      - name: Classes with missed branches
+        if: failure()
+        run: |
+          for csv in */target/site/jacoco/jacoco.csv; do
+            [ -f "$csv" ] || continue
+            echo "== $csv (class, branches missed/covered, lines missed/covered)"
+            awk -F, 'NR > 1 && ($6 > 0 || $8 > 0) {print $6 "\t" $3 "\t" $6 "/" $7 "\t" $8 "/" $9}' "$csv" | sort -rn | cut -f2- | head -25
+          done
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
