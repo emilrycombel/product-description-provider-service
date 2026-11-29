@@ -29,6 +29,7 @@
             <Class name="pl.descgen.media.SafeImageFetcher"/>
             <Class name="pl.descgen.llm.ModelOutput"/>
             <Class name="pl.descgen.core.description.HtmlPolicy"/>
+            <Class name="pl.descgen.core.llm.LlmEndpoint"/>
         </Or>
     </Match>
     <!-- Adapters translate library failures into domain exceptions at the boundary by design, and the
