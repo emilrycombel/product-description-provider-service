@@ -178,6 +178,7 @@ class MediaTest {
     }
 
     @Test
+    @SuppressWarnings("PMD.AvoidUsingHardCodedIP") // a fixed public address stands in for DNS
     void unreachableServersAreTransientFailures() {
         SafeImageFetcher closedPort = open();
         SafeImageFetcher publicHost = new SafeImageFetcher(
