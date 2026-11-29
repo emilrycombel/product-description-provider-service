@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+        "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+        "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<suppressions>
+    <suppress files="[\\/]generated-sources[\\/]" checks=".*"/>
+    <!-- Test method names describe behaviour and may use underscores; tests may be long. -->
+    <suppress files="[\\/]src[\\/]test[\\/]" checks="MethodName|MethodLength|MissingJavadocType"/>
+    <!-- Canned model responses in the end-to-end test are kept verbatim. -->
+    <suppress files="ProductDescriptionFlowIT\.java" checks="LineLength"/>
+</suppressions>

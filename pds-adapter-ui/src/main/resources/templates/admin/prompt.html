@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head(${name})}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="card">
+        <h2 th:text="'Prompt ' + ${name}"></h2>
+        <form method="post" th:action="@{/admin/prompts/{n}/versions(n=${name})}">
+            <p class="muted">Saving creates a new version; existing descriptions keep the version they used.</p>
+            <textarea name="body" th:text="${versions.isEmpty() ? '' : versions[0].body()}" required></textarea>
+            <button>Save as new version</button>
+        </form>
+    </section>
+    <section class="card">
+        <h2>History</h2>
+        <details th:each="v : ${versions}">
+            <summary th:text="${v.label()} + ' · ' + ${v.createdAt()}"></summary>
+            <pre th:text="${v.body()}" style="white-space:pre-wrap"></pre>
+        </details>
+    </section>
+</main>
+</body>
+</html>

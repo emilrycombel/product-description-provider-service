@@ -1,0 +1,39 @@
+package pl.descgen.core.port.out;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import pl.descgen.core.common.ExternalId;
+import pl.descgen.core.job.Job;
+import pl.descgen.core.job.JobError;
+import pl.descgen.core.job.JobType;
+
+/** Durable job queue. Claims must be exclusive across instances (e.g. SKIP LOCKED). */
+public interface JobQueue {
+
+    /** Stores a queued job; an active job of the same product and type raises a ConflictException. */
+    void enqueue(Job job);
+
+    Optional<Job> findActive(@Nullable ExternalId externalId, JobType type);
+
+    Optional<Job> findSucceeded(@Nullable ExternalId externalId, JobType type, String requestHash);
+
+    /** Atomically marks the next due job RUNNING, increments attempts and returns it. */
+    Optional<Job> claimNext(Instant now);
+
+    void succeed(UUID jobId, String resultRef, Instant now);
+
+    /** Back to QUEUED, not before {@code runAfter}. */
+    void retry(UUID jobId, JobError error, Instant runAfter);
+
+    void fail(UUID jobId, JobError error, Instant now);
+
+    /** RUNNING jobs whose worker died (started before {@code staleBefore}) go back to QUEUED. */
+    int requeueStale(Instant staleBefore);
+
+    Optional<Job> find(UUID jobId);
+
+    List<Job> recent(int limit);
+}

@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Products')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <section class="card">
+        <h2>Open a product</h2>
+        <form method="get" action="/admin/products"><input name="externalId" placeholder="externalId" required>
+            <button>Open</button></form>
+    </section>
+</main>
+</body>
+</html>

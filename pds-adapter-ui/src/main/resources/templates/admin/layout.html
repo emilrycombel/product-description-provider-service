@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · PDS admin'">PDS admin</title>
+    <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; color: #1f2328; background: #f6f8fa; }
+        header { background: #24292f; color: #fff; padding: 10px 24px; display: flex; gap: 20px; align-items: center; }
+        header a { color: #fff; text-decoration: none; }
+        header .warn { margin-left: auto; font-size: 12px; opacity: .8; }
+        main { max-width: 1100px; margin: 24px auto; padding: 0 24px; }
+        section.card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px 20px; margin-bottom: 20px; }
+        table { border-collapse: collapse; width: 100%; font-size: 14px; }
+        th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eaeef2; vertical-align: top; }
+        form.inline { display: inline; }
+        input, select, textarea { font: inherit; padding: 4px 6px; }
+        textarea { width: 100%; min-height: 220px; font-family: ui-monospace, monospace; font-size: 13px; }
+        .flash { background: #dafbe1; border: 1px solid #4ac26b; padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+        .error { background: #ffebe9; border: 1px solid #ff8182; padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+        .muted { color: #57606a; font-size: 13px; }
+        .preview { border: 1px dashed #d0d7de; padding: 12px; background: #fff; }
+        code { font-size: 12px; }
+    </style>
+</head>
+<body>
+<header th:fragment="nav">
+    <strong>Product Description Service</strong>
+    <a href="/admin">Home</a>
+    <a href="/admin/llm">Models</a>
+    <a href="/admin/prompts">Prompts</a>
+    <a href="/admin/categories">Categories</a>
+    <a href="/admin/products">Products</a>
+    <a href="/admin/jobs">Jobs</a>
+    <span class="warn">Internal service · no authentication</span>
+</header>
+<div th:fragment="flash">
+    <div class="flash" th:if="${message}" th:text="${message}"></div>
+    <div class="error" th:if="${error}" th:text="${error}"></div>
+</div>
+</body>
+</html>

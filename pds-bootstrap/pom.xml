@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>pl.descgen</groupId>
+        <artifactId>pds-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>pds-bootstrap</artifactId>
+    <name>PDS :: Bootstrap (Spring Boot application)</name>
+
+    <properties>
+        <!-- Wiring and configuration only; behaviour is covered in the modules it wires and in pds-e2e-tests. -->
+        <coverage.line.minimum>0.60</coverage.line.minimum>
+        <coverage.branch.minimum>0.50</coverage.branch.minimum>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>pl.descgen</groupId>
+            <artifactId>pds-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>pl.descgen</groupId>
+            <artifactId>pds-adapter-persistence</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>pl.descgen</groupId>
+            <artifactId>pds-adapter-llm</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>pl.descgen</groupId>
+            <artifactId>pds-adapter-media</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>pl.descgen</groupId>
+            <artifactId>pds-adapter-category-import</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>pl.descgen</groupId>
+            <artifactId>pds-adapter-rest</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>pl.descgen</groupId>
+            <artifactId>pds-adapter-ui</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-thymeleaf</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jooq</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>pl.descgen</groupId>
+            <artifactId>pds-core</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <image>
+                        <name>pds:${project.version}</name>
+                    </image>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

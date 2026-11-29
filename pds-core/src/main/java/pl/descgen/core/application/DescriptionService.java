@@ -1,0 +1,69 @@
+package pl.descgen.core.application;
+
+import java.util.Optional;
+import pl.descgen.core.common.ExternalId;
+import pl.descgen.core.common.InvalidInputException;
+import pl.descgen.core.common.NotFoundException;
+import pl.descgen.core.description.Description;
+import pl.descgen.core.job.JobRequest;
+import pl.descgen.core.job.JobTicket;
+import pl.descgen.core.job.JobType;
+import pl.descgen.core.port.in.DescriptionUseCases;
+import pl.descgen.core.port.in.DescriptionView;
+import pl.descgen.core.port.out.DescriptionRepository;
+import pl.descgen.core.port.out.GalleryUrlRepository;
+import pl.descgen.core.port.out.StructuredDataRepository;
+import pl.descgen.core.product.StructuredData;
+
+/** Description use cases. A description is stale when the latest structured data hashes differently. */
+public final class DescriptionService implements DescriptionUseCases {
+
+    private final DescriptionRepository descriptions;
+    private final StructuredDataRepository structured;
+    private final GalleryUrlRepository galleries;
+    private final JobSubmitter submitter;
+
+    public DescriptionService(DescriptionRepository descriptions, StructuredDataRepository structured,
+            GalleryUrlRepository galleries, JobSubmitter submitter) {
+        this.descriptions = descriptions;
+        this.structured = structured;
+        this.galleries = galleries;
+        this.submitter = submitter;
+    }
+
+    @Override
+    public JobTicket submit(ExternalId externalId, JobRequest.GenerateDescription request) {
+        Integer version = request.structuredDataVersion();
+        Optional<StructuredData> data = version == null
+                ? structured.findLatest(externalId)
+                : structured.findVersion(externalId, version);
+        StructuredData found = data.orElseThrow(() -> new NotFoundException("structured data of product",
+                externalId + (version == null ? "" : " v" + version)));
+        if (found.needsCategory()) {
+            throw new InvalidInputException("NEEDS_CATEGORY",
+                    "structured data v" + found.version() + " has no category; set one first");
+        }
+        return submitter.submit(JobType.GENERATE_DESCRIPTION, externalId, request);
+    }
+
+    @Override
+    public DescriptionView latest(ExternalId externalId) {
+        Description description = descriptions.findLatest(externalId)
+                .orElseThrow(() -> new NotFoundException("description of product", externalId.value()));
+        return view(description);
+    }
+
+    @Override
+    public DescriptionView version(ExternalId externalId, int version) {
+        Description description = descriptions.findVersion(externalId, version)
+                .orElseThrow(() -> new NotFoundException("description version", externalId + " v" + version));
+        return view(description);
+    }
+
+    private DescriptionView view(Description description) {
+        StructuredData latest = structured.findLatest(description.externalId())
+                .orElseThrow(() -> new IllegalStateException("description without structured data"));
+        boolean stale = !latest.contentHash().equals(description.structuredDataHash());
+        return new DescriptionView(description, stale, latest.version(), galleries.findAll(description.externalId()));
+    }
+}

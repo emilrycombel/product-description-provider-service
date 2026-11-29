@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Categories')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="card">
+        <h2>Import the Allegro category dump</h2>
+        <p class="muted">JSON array, {"categories": [...]}, or one object per line, each with id, name, parent.id, leaf.</p>
+        <form method="post" action="/admin/categories/import" enctype="multipart/form-data">
+            <input type="file" name="file" required> <button>Import</button>
+        </form>
+    </section>
+    <section class="card">
+        <h2>Category settings</h2>
+        <form method="get" action="/admin/categories">
+            <input name="id" placeholder="category id" th:value="${category != null ? category.id().value() : ''}">
+            <button>Open</button>
+        </form>
+        <div th:if="${category}">
+            <h3 th:text="${category.path()}"></h3>
+            <p class="muted" th:text="'leaf: ' + ${category.leaf()} + ' · retired: ' + ${category.retired()}"></p>
+            <p>Effective description prompt: <strong th:text="${effective.version().label()}"></strong>
+                <span class="muted" th:if="${effective.inheritedFrom()}"
+                      th:text="'(inherited from ' + ${effective.inheritedFrom().value()} + ')'"></span>
+                <span class="muted" th:if="${effective.isDefault()}">(default)</span></p>
+            <form method="post" th:action="@{/admin/categories/{id}/prompt(id=${category.id().value()})}">
+                <select name="prompt">
+                    <option value="">— inherit —</option>
+                    <option th:each="p : ${prompts}" th:value="${p.name()}" th:text="${p.name()}"></option>
+                </select>
+                <button>Assign to this category</button>
+            </form>
+            <p>Variant keys (effective): <code th:text="${#strings.setJoin(variantKeys.effective(), ', ')}"></code></p>
+            <form method="post" th:action="@{/admin/categories/{id}/variant-keys(id=${category.id().value()})}">
+                <input name="keys" size="60" placeholder="empty = inherit"
+                       th:value="${#strings.setJoin(variantKeys.own(), ', ')}">
+                <button>Save own variant keys</button>
+            </form>
+        </div>
+    </section>
+</main>
+</body>
+</html>

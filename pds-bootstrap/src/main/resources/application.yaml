@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: product-description-service
+  datasource:
+    url: ${PDS_DB_URL:jdbc:postgresql://localhost:5432/pds}
+    username: ${PDS_DB_USER:pds}
+    password: ${PDS_DB_PASSWORD:pds}
+  jooq:
+    sql-dialect: postgres
+  flyway:
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 200MB
+      max-request-size: 210MB
+  threads:
+    virtual:
+      enabled: true
+  thymeleaf:
+    cache: true
+
+server:
+  port: ${PDS_PORT:8080}
+  # The service has no authentication by design: bind it to an internal interface only.
+  address: ${PDS_BIND_ADDRESS:127.0.0.1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+pds:
+  # 32 random bytes, base64. Generate with: openssl rand -base64 32. Never commit a real key.
+  encryption-key: ${PDS_ENCRYPTION_KEY:}
+  staging-dir: ${PDS_STAGING_DIR:${java.io.tmpdir}/pds-staging}
+  worker:
+    threads: ${PDS_WORKER_THREADS:4}
+    poll-interval: 2s
+    max-attempts: 5
+    base-backoff: 15s
+    stale-after: 30m
+  images:
+    max-bytes: 15728640
+    max-pixels: 40000000
+    timeout: 20s
+    allow-private-networks: false
+    dedupe-distance: 6
+  llm:
+    permit-wait: 10m
+  suppliers:
+    # Higher number wins a conflict between suppliers, e.g.:
+    # priorities:
+    #   hurt-a: 10
+    #   hurt-b: 5
+    priorities: {}
