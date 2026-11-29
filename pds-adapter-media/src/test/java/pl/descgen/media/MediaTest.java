@@ -14,10 +14,14 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
@@ -222,19 +226,40 @@ class MediaTest {
     }
 
     @Test
-    void stalledBodiesAndMalformedRedirectsFailCleanly(WireMockRuntimeInfo wm) {
-        SafeImageFetcher quick = new SafeImageFetcher(new SafeImageFetcher.Settings(1_000_000,
-                Duration.ofMillis(500), true));
-        stubFor(get(urlEqualTo("/slow")).willReturn(aResponse().withHeader("Content-Type", "image/png")
-                .withBody(new byte[4096]).withChunkedDribbleDelay(8, 4000)));
+    void malformedRedirectsAreFetchFailures(WireMockRuntimeInfo wm) {
         stubFor(get(urlEqualTo("/bad-redirect")).willReturn(aResponse().withStatus(302)
                 .withHeader("Location", "/image%ZZ.png")));
-        String base = wm.getHttpBaseUrl();
 
-        assertThatThrownBy(() -> quick.fetch(URI.create(base + "/slow")))
-                .isInstanceOf(TransientFailureException.class).hasMessageContaining("exceeded");
-        assertThatThrownBy(() -> quick.fetch(URI.create(base + "/bad-redirect")))
+        assertThatThrownBy(() -> open().fetch(URI.create(wm.getHttpBaseUrl() + "/bad-redirect")))
                 .isInstanceOfSatisfying(InvalidInputException.class,
                         e -> assertThat(e.code()).isEqualTo("IMAGE_FETCH_FAILED"));
+    }
+
+    @Test
+    void bodiesThatStallAfterTheHeadersHitTheDeadline() throws Exception {
+        // headers at once, then a few bytes and silence: only the body deadline can end this
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            Thread serving = Thread.ofVirtual().start(() -> {
+                try (Socket socket = server.accept()) {
+                    if (socket.getInputStream().read(new byte[1024]) < 0) {
+                        return;
+                    }
+                    OutputStream out = socket.getOutputStream();
+                    out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 4096\r\n\r\n")
+                            .getBytes(StandardCharsets.US_ASCII));
+                    out.write(new byte[16]);
+                    out.flush();
+                    Thread.sleep(5000);
+                } catch (IOException | InterruptedException ignored) {
+                    // the client gave up, which is the point
+                }
+            });
+            SafeImageFetcher quick = new SafeImageFetcher(new SafeImageFetcher.Settings(1_000_000,
+                    Duration.ofMillis(500), true));
+
+            assertThatThrownBy(() -> quick.fetch(URI.create("http://127.0.0.1:" + server.getLocalPort() + "/x.png")))
+                    .isInstanceOf(TransientFailureException.class).hasMessageContaining("exceeded");
+            serving.interrupt();
+        }
     }
 }
