@@ -67,7 +67,7 @@ class BootstrapUnitTest {
         CoreWorld world = new CoreWorld();
         // every create succeeds for the "other instance" and then reports the clash to this one
         PromptAdministration racing = (PromptAdministration) Proxy.newProxyInstance(
-                PromptAdministration.class.getClassLoader(), new Class<?>[] {PromptAdministration.class},
+                Thread.currentThread().getContextClassLoader(), new Class<?>[] {PromptAdministration.class},
                 (proxy, method, arguments) -> {
                     Object result = method.invoke(world.promptAdmin, arguments);
                     if ("create".equals(method.getName())) {
