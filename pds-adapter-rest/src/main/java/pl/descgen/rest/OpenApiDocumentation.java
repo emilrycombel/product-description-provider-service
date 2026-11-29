@@ -112,10 +112,9 @@ public class OpenApiDocumentation {
                         new MediaType().schema(new Schema<>().$ref("#/components/schemas/" + PROBLEM_SCHEMA))))));
     }
 
-    @SuppressWarnings("rawtypes")
-    static Schema problemSchema() {
-        return new ObjectSchema()
-                .description("RFC 9457 problem details.")
+    static ObjectSchema problemSchema() {
+        ObjectSchema problem = new ObjectSchema();
+        problem.description("RFC 9457 problem details.")
                 .addProperty("type", new StringSchema().example("about:blank"))
                 .addProperty("title", new StringSchema().example("JOB_ALREADY_RUNNING"))
                 .addProperty("status", new IntegerSchema().example(409))
@@ -127,6 +126,7 @@ public class OpenApiDocumentation {
                         .description("Individual violations, when there are several."))
                 .addProperty("relatedId", new StringSchema()
                         .description("For JOB_ALREADY_RUNNING: the id of the active job."));
+        return problem;
     }
 
     private static Tag tag(String name, String description) {
