@@ -94,34 +94,41 @@ public final class JooqJobQueue implements JobQueue {
     }
 
     @Override
-    public void succeed(UUID jobId, String resultRef, Instant now) {
-        dsl.update(Db.Job.T)
+    public boolean succeed(Job claim, String resultRef, Instant now) {
+        return dsl.update(Db.Job.T)
                 .set(Db.Job.STATUS, JobStatus.SUCCEEDED.name())
                 .set(Db.Job.RESULT_REF, resultRef)
                 .set(Db.Job.ERROR, (JSONB) null)
                 .set(Db.Job.FINISHED_AT, Sql.ts(now))
-                .where(Db.Job.ID.eq(jobId))
-                .execute();
+                .where(heldBy(claim))
+                .execute() == 1;
     }
 
     @Override
-    public void retry(UUID jobId, JobError error, Instant runAfter) {
-        dsl.update(Db.Job.T)
+    public boolean retry(Job claim, JobError error, Instant runAfter) {
+        return dsl.update(Db.Job.T)
                 .set(Db.Job.STATUS, JobStatus.QUEUED.name())
                 .set(Db.Job.ERROR, json.write(error))
                 .set(Db.Job.RUN_AFTER, Sql.ts(runAfter))
-                .where(Db.Job.ID.eq(jobId))
-                .execute();
+                .where(heldBy(claim))
+                .execute() == 1;
     }
 
     @Override
-    public void fail(UUID jobId, JobError error, Instant now) {
-        dsl.update(Db.Job.T)
+    public boolean fail(Job claim, JobError error, Instant now) {
+        return dsl.update(Db.Job.T)
                 .set(Db.Job.STATUS, JobStatus.FAILED.name())
                 .set(Db.Job.ERROR, json.write(error))
                 .set(Db.Job.FINISHED_AT, Sql.ts(now))
-                .where(Db.Job.ID.eq(jobId))
-                .execute();
+                .where(heldBy(claim))
+                .execute() == 1;
+    }
+
+    /** Still running under this claim: a requeued and reclaimed job has a higher attempt number. */
+    private static Condition heldBy(Job claim) {
+        return Db.Job.ID.eq(claim.id())
+                .and(Db.Job.STATUS.eq(JobStatus.RUNNING.name()))
+                .and(Db.Job.ATTEMPTS.eq(claim.attempts()));
     }
 
     @Override

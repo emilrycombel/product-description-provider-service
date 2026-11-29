@@ -59,22 +59,39 @@ public final class InMemoryJobQueue implements JobQueue {
         return next.map(j -> jobs.get(j.id()));
     }
 
-    @Override
-    public void succeed(UUID jobId, String resultRef, Instant now) {
-        Job j = jobs.get(jobId);
-        jobs.put(jobId, with(j, JobStatus.SUCCEEDED, resultRef, null, j.attempts(), j.runAfter(), now));
+    private boolean holds(Job claim) {
+        Job j = jobs.get(claim.id());
+        return j != null && j.status() == JobStatus.RUNNING && j.attempts() == claim.attempts();
     }
 
     @Override
-    public void retry(UUID jobId, JobError error, Instant runAfter) {
-        Job j = jobs.get(jobId);
-        jobs.put(jobId, with(j, JobStatus.QUEUED, null, error, j.attempts(), runAfter, null));
+    public boolean succeed(Job claim, String resultRef, Instant now) {
+        if (!holds(claim)) {
+            return false;
+        }
+        Job j = jobs.get(claim.id());
+        jobs.put(j.id(), with(j, JobStatus.SUCCEEDED, resultRef, null, j.attempts(), j.runAfter(), now));
+        return true;
     }
 
     @Override
-    public void fail(UUID jobId, JobError error, Instant now) {
-        Job j = jobs.get(jobId);
-        jobs.put(jobId, with(j, JobStatus.FAILED, null, error, j.attempts(), j.runAfter(), now));
+    public boolean retry(Job claim, JobError error, Instant runAfter) {
+        if (!holds(claim)) {
+            return false;
+        }
+        Job j = jobs.get(claim.id());
+        jobs.put(j.id(), with(j, JobStatus.QUEUED, null, error, j.attempts(), runAfter, null));
+        return true;
+    }
+
+    @Override
+    public boolean fail(Job claim, JobError error, Instant now) {
+        if (!holds(claim)) {
+            return false;
+        }
+        Job j = jobs.get(claim.id());
+        jobs.put(j.id(), with(j, JobStatus.FAILED, null, error, j.attempts(), j.runAfter(), now));
+        return true;
     }
 
     @Override

@@ -44,8 +44,9 @@ public final class PromptAdminService implements PromptAdministration {
             throw new ConflictException("PROMPT_EXISTS", "prompt '" + name + "' already exists", name);
         }
         Prompt prompt = new Prompt(ids.newId(), name, stage, isDefault);
-        prompts.save(prompt);
+        // built before the first write, so an invalid body changes nothing
         PromptVersion version = new PromptVersion(ids.newId(), prompt.id(), name, 1, body, clock.instant());
+        prompts.save(prompt);
         prompts.saveVersion(version);
         return version;
     }

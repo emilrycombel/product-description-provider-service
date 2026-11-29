@@ -152,4 +152,29 @@ class ExtractionJobHandlerTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> world.extraction.handle(foreign))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void galleryUrlsFollowImageContentNotPosition() {
+        run(request(CoreWorld.GLASS));
+        assertThat(world.structuredService.galleryUrls(PRODUCT))
+                .containsEntry("img-1", "https://a.allegroimg.com/1.jpg");
+
+        // the phone photo now comes first and the glass photo arrives without a gallery URL
+        JobRequest.Extraction reordered = new JobRequest.Extraction(List.of(
+                new SourceBundle("hurt-b", null, List.of("Tempered glass iPhone 16"), List.of(), List.of(
+                        SourceImage.ofUrl(URI.create("https://b.example/2.jpg")),
+                        SourceImage.ofUrl(URI.create("https://a.example/1.jpg"))))),
+                CoreWorld.GLASS, ModelSelection.NONE);
+        JobTicket ticket = world.structuredService.submitExtraction(PRODUCT, reordered);
+        world.runner.runNext();
+        assertThat(world.jobQueries.get(ticket.jobId()).status()).isEqualTo(JobStatus.SUCCEEDED);
+
+        StructuredData second = world.structuredService.latest(PRODUCT);
+        String glassId = second.images().stream()
+                .filter(image -> image.sourceUrls().contains(URI.create("https://a.example/1.jpg")))
+                .findFirst().orElseThrow().id();
+        assertThat(glassId).isNotEqualTo("img-1");
+        assertThat(world.structuredService.galleryUrls(PRODUCT))
+                .containsExactly(Map.entry(glassId, "https://a.allegroimg.com/1.jpg"));
+    }
 }

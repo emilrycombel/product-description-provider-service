@@ -101,7 +101,7 @@ public final class DescriptionJobHandler implements JobHandler {
         Set<String> keys = variantKeys.resolve(categoryId);
         Optional<String> fingerprint = request.templateMode() == TemplateMode.NONE
                 ? Optional.empty()
-                : fingerprinter.fingerprint(data, keys, prompt.version().id());
+                : fingerprinter.fingerprint(data, keys, prompt.version().id(), request.language());
 
         if (fingerprint.isPresent() && request.templateMode() == TemplateMode.AUTO) {
             Optional<Description> fromTemplate = templates.findActive(fingerprint.get())

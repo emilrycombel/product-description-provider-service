@@ -51,29 +51,34 @@ public final class JobRunner implements JobExecution {
         Job job = claimed.get();
         JobHandler handler = handlers.get(job.type());
         if (handler == null) {
-            queue.fail(job.id(), new JobError("NO_HANDLER", "no handler for " + job.type(), List.of()),
-                    clock.instant());
+            recorded(job, queue.fail(job, new JobError("NO_HANDLER", "no handler for " + job.type(), List.of()),
+                    clock.instant()));
             return true;
         }
         try {
             String result = handler.handle(job);
-            queue.succeed(job.id(), result, clock.instant());
+            recorded(job, queue.succeed(job, result, clock.instant()));
         } catch (DomainException e) {
-            queue.fail(job.id(), new JobError(e.code(), String.valueOf(e.getMessage()), e.details()),
-                    clock.instant());
+            recorded(job, queue.fail(job, new JobError(e.code(), String.valueOf(e.getMessage()), e.details()),
+                    clock.instant()));
         } catch (TransientFailureException e) {
             JobError error = new JobError("TRANSIENT_FAILURE", String.valueOf(e.getMessage()), List.of());
-            if (job.attempts() >= maxAttempts) {
-                queue.fail(job.id(), error, clock.instant());
-            } else {
-                queue.retry(job.id(), error, nextRun(job.attempts()));
-            }
+            recorded(job, job.attempts() >= maxAttempts
+                    ? queue.fail(job, error, clock.instant())
+                    : queue.retry(job, error, nextRun(job.attempts())));
         } catch (RuntimeException e) {
             LOG.log(Level.SEVERE, "job " + job.id() + " failed unexpectedly", e);
-            queue.fail(job.id(), new JobError("INTERNAL_ERROR", e.getClass().getSimpleName(), List.of()),
-                    clock.instant());
+            recorded(job, queue.fail(job, new JobError("INTERNAL_ERROR", e.getClass().getSimpleName(), List.of()),
+                    clock.instant()));
         }
         return true;
+    }
+
+    private static void recorded(Job claim, boolean applied) {
+        if (!applied) {
+            LOG.warning(() -> "outcome of job " + claim.id() + " attempt " + claim.attempts()
+                    + " dropped: the job was requeued and claimed again");
+        }
     }
 
     @Override

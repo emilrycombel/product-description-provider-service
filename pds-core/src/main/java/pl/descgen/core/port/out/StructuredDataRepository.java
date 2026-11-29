@@ -11,7 +11,11 @@ public interface StructuredDataRepository {
     /** Next free version number for the product (1 when none exist). */
     int nextVersion(ExternalId externalId);
 
-    /** Stores a new version; a version clash raises a ConflictException. */
+    /**
+     * Stores a new version. Writing a version number that already exists raises a ConflictException:
+     * corrections write {@code base.version() + 1}, so of two corrections built on the same base only
+     * the first succeeds and the second must reload and retry.
+     */
     void save(StructuredData data);
 
     Optional<StructuredData> findLatest(ExternalId externalId);

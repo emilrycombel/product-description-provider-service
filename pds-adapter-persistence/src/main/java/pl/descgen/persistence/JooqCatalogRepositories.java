@@ -11,12 +11,14 @@ import java.util.Set;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.Field;
-import org.jooq.Record;
 import org.jooq.Record1;
+import org.jooq.Record;
+import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.port.out.CategoryMemory;
 import pl.descgen.core.port.out.CategoryRepository;
@@ -242,13 +244,21 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
 
     @Override
     public void saveVersion(PromptVersion version) {
-        dsl.insertInto(Db.PromptVersion.T)
-                .set(Db.PromptVersion.ID, version.id())
-                .set(Db.PromptVersion.PROMPT_ID, version.promptId())
-                .set(Db.PromptVersion.VERSION, version.version())
-                .set(Db.PromptVersion.BODY, version.body())
-                .set(Db.PromptVersion.CREATED_AT, Sql.ts(version.createdAt()))
-                .execute();
+        try {
+            dsl.insertInto(Db.PromptVersion.T)
+                    .set(Db.PromptVersion.ID, version.id())
+                    .set(Db.PromptVersion.PROMPT_ID, version.promptId())
+                    .set(Db.PromptVersion.VERSION, version.version())
+                    .set(Db.PromptVersion.BODY, version.body())
+                    .set(Db.PromptVersion.CREATED_AT, Sql.ts(version.createdAt()))
+                    .execute();
+        } catch (DataAccessException e) {
+            if (Sql.isUniqueViolation(e)) {
+                throw new ConflictException("VERSION_CLASH", "version " + version.version() + " of prompt '"
+                        + version.promptName() + "' was written concurrently; retry", version.promptName(), e);
+            }
+            throw e;
+        }
     }
 
     @Override

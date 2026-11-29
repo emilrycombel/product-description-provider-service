@@ -5,9 +5,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.CategoryAssignment;
@@ -129,7 +132,7 @@ public final class ExtractionJobHandler implements JobHandler {
         List<ProductImage> productImages = List.of();
         if (vision != null) {
             used.put(LlmStage.VISION, vision.model().name());
-            productImages = analyseImages(externalId, images, identity, vision, facts);
+            productImages = analyseImages(images, identity, vision, facts);
         }
 
         MergeResult merged = merger.merge(facts, suppliers.priorities());
@@ -146,14 +149,17 @@ public final class ExtractionJobHandler implements JobHandler {
             warnings.add("category needs review: " + assignment.reason());
         }
 
+        // computed against the previous version, written once the new version exists
+        Map<String, String> galleryUrls = galleryUrls(externalId, images, productImages);
         int version = structured.nextVersion(externalId);
         structured.save(new StructuredData(ids.newId(), externalId, version, bundleId, assignment.categoryId(),
                 finalFacts, merged.conflicts(), productImages, warnings, used, now));
+        galleries.replaceAll(externalId, galleryUrls);
         return ResultPaths.structuredData(externalId, version);
     }
 
     /** Reads every unique image with the vision model; its facts are added to {@code facts}. */
-    private List<ProductImage> analyseImages(ExternalId externalId, List<ImageDeduplicator.Unique> images,
+    private List<ProductImage> analyseImages(List<ImageDeduplicator.Unique> images,
             ProductIdentity identity, ResolvedModel vision, List<ExtractedFact> facts) {
         String visionPrompt = prompts.resolve(LlmStage.VISION, null).version().body();
         List<String> attributes = AttributeCatalog.forProductType(identity.productType());
@@ -168,12 +174,32 @@ public final class ExtractionJobHandler implements JobHandler {
                     image.fingerprint().perceptualHash(), image.fingerprint().width(),
                     image.fingerprint().height(), image.sourceUrls(), image.blob().mediaType(),
                     reading.analysis()));
-            String galleryUrl = image.galleryUrl();
-            if (galleryUrl != null) {
-                galleries.set(externalId, imageId, galleryUrl);
-            }
         }
         return productImages;
+    }
+
+    /**
+     * Gallery URLs for the new version. Image ids restart at img-1 for every extraction, so old
+     * mappings are only carried over to an image with the same content, never by position.
+     */
+    private Map<String, String> galleryUrls(ExternalId externalId, List<ImageDeduplicator.Unique> images,
+            List<ProductImage> productImages) {
+        Map<String, String> previousUrls = galleries.findAll(externalId);
+        Map<String, String> previousIdBySha = new HashMap<>();
+        structured.findLatest(externalId).ifPresent(previous -> previous.images()
+                .forEach(image -> previousIdBySha.put(image.sha256(), image.id())));
+        Map<String, String> out = new LinkedHashMap<>();
+        for (int i = 0; i < productImages.size(); i++) {
+            ProductImage image = productImages.get(i);
+            @Nullable String supplied = images.get(i).galleryUrl();
+            @Nullable String carried = Optional.ofNullable(previousIdBySha.get(image.sha256()))
+                    .map(previousUrls::get).orElse(null);
+            @Nullable String url = supplied != null ? supplied : carried;
+            if (url != null) {
+                out.put(image.id(), url);
+            }
+        }
+        return out;
     }
 
     private List<ImageDeduplicator.Unique> collectImages(List<SourceBundle> sources, List<String> warnings) {
