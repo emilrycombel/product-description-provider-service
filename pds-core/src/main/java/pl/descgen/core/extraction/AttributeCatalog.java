@@ -19,11 +19,12 @@ public final class AttributeCatalog {
     static {
         BY_KEYWORD.put("screen protector", List.of("hardness", "thicknessMm", "edgeType", "privacyFilter",
                 "applicator", "oleophobicCoating", "antiReflection", "material", "compatibleModels"));
+        // before "glass": a "glass phone case" is a case, not a screen protector
+        BY_KEYWORD.put("case", List.of("material", "magsafeRing", "cameraLip", "raisedEdges", "kickstand",
+                "strap", "finish", "compatibleModels"));
         BY_KEYWORD.put("glass", List.of("hardness", "thicknessMm", "edgeType", "privacyFilter", "applicator",
                 "oleophobicCoating", "material", "compatibleModels"));
         BY_KEYWORD.put("film", List.of("material", "thicknessMm", "selfHealing", "applicator", "compatibleModels"));
-        BY_KEYWORD.put("case", List.of("material", "magsafeRing", "cameraLip", "raisedEdges", "kickstand",
-                "strap", "finish", "compatibleModels"));
         BY_KEYWORD.put("power bank", List.of("capacityMah", "capacityWh", "outputPorts", "maxOutputW",
                 "totalOutputW", "inputPorts", "display", "wireless", "dimensions", "weight"));
         BY_KEYWORD.put("charger", List.of("maxOutputW", "outputPorts", "protocols", "cableIncluded", "plugType"));

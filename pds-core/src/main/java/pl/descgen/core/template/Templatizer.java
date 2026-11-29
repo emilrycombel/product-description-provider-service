@@ -1,15 +1,16 @@
 package pl.descgen.core.template;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import pl.descgen.core.description.DescriptionItem;
 import pl.descgen.core.description.DescriptionSection;
 import pl.descgen.core.product.Fact;
@@ -69,15 +70,16 @@ public final class Templatizer {
         if (clash.isPresent()) {
             return Result.refuse(clash.get());
         }
-        List<String> texts = new ArrayList<>();
+        List<String> htmlTexts = new ArrayList<>();
+        sections.forEach(s -> s.texts().forEach(t -> htmlTexts.add(t.html())));
+        List<String> texts = new ArrayList<>(htmlTexts);
         texts.add(title);
-        sections.forEach(s -> s.texts().forEach(t -> texts.add(t.html())));
         for (String text : texts) {
             if (Placeholders.ANY.matcher(text).find()) {
                 return Result.refuse("description already contains placeholder syntax");
             }
         }
-        Optional<String> ambiguity = ambiguous(literals, data, texts);
+        Optional<String> ambiguity = ambiguous(literals, data, title, htmlTexts);
         if (ambiguity.isPresent()) {
             return Result.refuse(ambiguity.get());
         }
@@ -109,18 +111,35 @@ public final class Templatizer {
         return Optional.empty();
     }
 
-    private static Optional<String> ambiguous(Map<String, String> literals, StructuredData data, List<String> texts) {
+    /**
+     * Where a literal is looked for: the title as plain text, each description text by its text
+     * nodes in both raw and HTML-escaped form.
+     */
+    private record Scope(List<String> parts, List<String> forms, @org.jspecify.annotations.Nullable String html) {
+    }
+
+    private static List<Scope> scopes(String value, String title, List<String> htmlTexts) {
+        List<Scope> out = new ArrayList<>();
+        out.add(new Scope(List.of(title), List.of(value), null));
+        List<String> forms = List.copyOf(new LinkedHashSet<>(List.of(value, Placeholders.escapeHtml(value))));
+        for (String html : htmlTexts) {
+            out.add(new Scope(Placeholders.textNodes(html), forms, html));
+        }
+        return out;
+    }
+
+    private static Optional<String> ambiguous(Map<String, String> literals, StructuredData data, String title,
+            List<String> htmlTexts) {
         for (Map.Entry<String, String> entry : literals.entrySet()) {
-            for (String text : texts) {
-                for (String form : List.of(entry.getValue(), Placeholders.escapeHtml(entry.getValue()))) {
-                    if (Placeholders.countAll(text, form) != Placeholders.countBounded(text, form)) {
-                        return Optional.of("'" + entry.getValue() + "' (" + entry.getKey()
-                                + ") also appears inside another word");
-                    }
+            String what = "'" + entry.getValue() + "' (" + entry.getKey() + ")";
+            for (Scope scope : scopes(entry.getValue(), title, htmlTexts)) {
+                Optional<String> problem = ambiguousIn(scope, what);
+                if (problem.isPresent()) {
+                    return problem;
                 }
             }
             if (FactKeys.isMultiValued(entry.getKey())) {
-                Optional<String> stray = strayListValue(entry.getKey(), entry.getValue(), data, texts);
+                Optional<String> stray = strayListValue(entry.getKey(), entry.getValue(), data, title, htmlTexts);
                 if (stray.isPresent()) {
                     return stray;
                 }
@@ -129,36 +148,76 @@ public final class Templatizer {
         return Optional.empty();
     }
 
+    private static Optional<String> ambiguousIn(Scope scope, String what) {
+        for (String form : scope.forms()) {
+            int inNodes = 0;
+            for (String part : scope.parts()) {
+                int bounded = Placeholders.countBounded(part, form);
+                if (Placeholders.countAll(part, form) != bounded) {
+                    return Optional.of(what + " also appears inside another word");
+                }
+                if (Placeholders.countBoundedIgnoringCase(part, form) != bounded) {
+                    // "Blue" next to "blue" would stay behind unreplaced and name the wrong variant
+                    return Optional.of(what + " also appears with different capitalisation");
+                }
+                inNodes += bounded;
+            }
+            String html = scope.html();
+            if (html != null && Placeholders.countBounded(Placeholders.withoutTags(html), form) > inNodes) {
+                return Optional.of(what + " is split by markup");
+            }
+        }
+        return Optional.empty();
+    }
+
     /** A list value mentioned on its own cannot be swapped for a sibling with a different list. */
-    private static Optional<String> strayListValue(String key, String joined, StructuredData data,
-            List<String> texts) {
+    private static Optional<String> strayListValue(String key, String joined, StructuredData data, String title,
+            List<String> htmlTexts) {
         List<String> values = data.values(key);
         if (values.size() < 2) {
             return Optional.empty();
         }
-        for (String text : texts) {
-            String without = Placeholders.bounded(joined).matcher(text).replaceAll(" ");
-            for (String value : values) {
-                if (Placeholders.countBounded(without, value) > 0) {
-                    return Optional.of("'" + value + "' (" + key + ") is mentioned outside the full list");
+        Pattern fullList = Placeholders.boundedAny(Set.of(joined, Placeholders.escapeHtml(joined)));
+        for (Scope scope : scopes(joined, title, htmlTexts)) {
+            for (String part : scope.parts()) {
+                String without = fullList.matcher(part).replaceAll(" ");
+                for (String value : values) {
+                    for (String form : Set.of(value, Placeholders.escapeHtml(value))) {
+                        if (Placeholders.countBounded(without, form) > 0) {
+                            return Optional.of("'" + value + "' (" + key + ") is mentioned outside the full list");
+                        }
+                    }
                 }
             }
         }
         return Optional.empty();
     }
 
+    /**
+     * Replaces every literal in one pass over the original text, so a placeholder that was just
+     * written is never searched again. In HTML only text nodes are touched.
+     */
     private static String replace(String text, Map<String, String> literals, boolean html, Set<String> used) {
-        List<Map.Entry<String, String>> ordered = new ArrayList<>(literals.entrySet());
-        ordered.sort(Comparator.comparingInt((Map.Entry<String, String> e) -> e.getValue().length()).reversed());
-        String out = text;
-        for (Map.Entry<String, String> entry : ordered) {
-            String literal = html ? Placeholders.escapeHtml(entry.getValue()) : entry.getValue();
-            Matcher m = Placeholders.bounded(literal).matcher(out);
-            if (m.find()) {
-                used.add(entry.getKey());
-                out = m.replaceAll(Matcher.quoteReplacement(Placeholders.of(entry.getKey())));
-            }
+        Map<String, String> keyByForm = new LinkedHashMap<>();
+        literals.forEach((key, value) -> keyByForm.put(html ? Placeholders.escapeHtml(value) : value, key));
+        if (keyByForm.isEmpty()) {
+            return text;
         }
-        return out;
+        Pattern any = Placeholders.boundedAny(keyByForm.keySet());
+        return html
+                ? Placeholders.mapTextNodes(text, node -> replaceIn(node, any, keyByForm, used))
+                : replaceIn(text, any, keyByForm, used);
+    }
+
+    private static String replaceIn(String text, Pattern any, Map<String, String> keyByForm, Set<String> used) {
+        Matcher m = any.matcher(text);
+        StringBuilder out = new StringBuilder(text.length());
+        while (m.find()) {
+            String key = Objects.requireNonNull(keyByForm.get(m.group()), "matched form has a key");
+            used.add(key);
+            m.appendReplacement(out, Matcher.quoteReplacement(Placeholders.of(key)));
+        }
+        m.appendTail(out);
+        return out.toString();
     }
 }

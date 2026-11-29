@@ -15,7 +15,8 @@ public record ModelParameters(@Nullable Double temperature, @Nullable Integer ma
     public static final ModelParameters DEFAULT = new ModelParameters(0.2, null, 1);
 
     public ModelParameters {
-        if (temperature != null && (temperature < 0.0 || temperature > 2.0)) {
+        // written so that NaN fails too: every comparison with NaN is false
+        if (temperature != null && !(temperature >= 0.0 && temperature <= 2.0)) {
             throw new InvalidInputException("temperature must be between 0.0 and 2.0");
         }
         if (maxOutputTokens != null && (maxOutputTokens < 64 || maxOutputTokens > 200_000)) {

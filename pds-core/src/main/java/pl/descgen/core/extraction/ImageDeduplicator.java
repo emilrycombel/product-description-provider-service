@@ -2,6 +2,7 @@ package pl.descgen.core.extraction;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -57,11 +58,17 @@ public final class ImageDeduplicator {
     public List<Unique> dedupe(List<Candidate> candidates) {
         List<Group> groups = new ArrayList<>();
         for (Candidate candidate : candidates) {
+            // an identical file always joins the group that already holds it, before any near match
             Group match = null;
             for (Group group : groups) {
-                if (group.matches(candidate.fingerprint(), maxDistance)) {
+                if (group.contains(candidate.fingerprint().sha256())) {
                     match = group;
                     break;
+                }
+            }
+            for (int i = 0; match == null && i < groups.size(); i++) {
+                if (groups.get(i).isNear(candidate.fingerprint(), maxDistance)) {
+                    match = groups.get(i);
                 }
             }
             if (match == null) {
@@ -78,20 +85,27 @@ public final class ImageDeduplicator {
         private Candidate best;
         private final String supplierId;
         private final Set<URI> urls = new LinkedHashSet<>();
+        private final Set<String> hashes = new HashSet<>();
         private @Nullable String galleryUrl;
 
         Group(Candidate first) {
             this.best = first;
             this.supplierId = first.supplierId();
             this.galleryUrl = first.galleryUrl();
+            this.hashes.add(first.fingerprint().sha256());
             addUrl(first);
         }
 
-        boolean matches(ImageFingerprint fp, int maxDistance) {
-            return best.fingerprint().sha256().equals(fp.sha256()) || best.fingerprint().distanceTo(fp) <= maxDistance;
+        boolean contains(String sha256) {
+            return hashes.contains(sha256);
+        }
+
+        boolean isNear(ImageFingerprint fp, int maxDistance) {
+            return best.fingerprint().distanceTo(fp) <= maxDistance;
         }
 
         void add(Candidate candidate) {
+            hashes.add(candidate.fingerprint().sha256());
             addUrl(candidate);
             if (galleryUrl == null) {
                 galleryUrl = candidate.galleryUrl();

@@ -307,12 +307,19 @@
                             <goals>
                                 <goal>prepare-agent</goal>
                             </goals>
+                            <configuration>
+                                <!-- start from fresh data on every build, also without "clean" -->
+                                <append>false</append>
+                            </configuration>
                         </execution>
                         <execution>
                             <id>prepare-agent-it</id>
                             <goals>
                                 <goal>prepare-agent-integration</goal>
                             </goals>
+                            <configuration>
+                                <append>false</append>
+                            </configuration>
                         </execution>
                         <execution>
                             <id>merge</id>
@@ -325,7 +332,9 @@
                                     <fileSet>
                                         <directory>${project.build.directory}</directory>
                                         <includes>
-                                            <include>*.exec</include>
+                                            <!-- the raw unit and integration data only, never the merge result -->
+                                            <include>jacoco.exec</include>
+                                            <include>jacoco-it.exec</include>
                                         </includes>
                                     </fileSet>
                                 </fileSets>
