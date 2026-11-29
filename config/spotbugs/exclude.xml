@@ -31,10 +31,14 @@
             <Class name="pl.descgen.core.description.HtmlPolicy"/>
         </Or>
     </Match>
-    <!-- Adapters translate library failures into domain exceptions at the boundary by design. -->
+    <!-- Adapters translate library failures into domain exceptions at the boundary by design, and the
+         category import removes its upload on any failure and rethrows the original exception. -->
     <Match>
         <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION"/>
-        <Class name="pl.descgen.llm.LangChain4jGateway"/>
+        <Or>
+            <Class name="pl.descgen.llm.LangChain4jGateway"/>
+            <Class name="pl.descgen.core.application.CategoryAdminService"/>
+        </Or>
     </Match>
     <!-- FindSecBugs marks every Spring endpoint for manual review. This is an internal service without
          authentication by design (see README); inputs are validated in the core. -->
