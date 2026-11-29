@@ -245,7 +245,7 @@ class MediaTest {
                         return;
                     }
                     OutputStream out = socket.getOutputStream();
-                    out.write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 4096\r\n\r\n")
+                    out.write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 4096\r\n\r\n"
                             .getBytes(StandardCharsets.US_ASCII));
                     out.write(new byte[16]);
                     out.flush();
