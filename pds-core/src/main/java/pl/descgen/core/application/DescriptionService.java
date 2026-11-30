@@ -44,7 +44,12 @@ public final class DescriptionService implements DescriptionUseCases {
             throw new InvalidInputException("NEEDS_CATEGORY",
                     "structured data v" + found.version() + " has no category; set one first");
         }
-        return submitter.submit(JobType.GENERATE_DESCRIPTION, externalId, request);
+        // Pin "latest" to the version found now: the request then differs once newer data exists,
+        // so it is not mistaken for a repeat of the job that described the older data.
+        JobRequest.GenerateDescription pinned = version != null ? request
+                : new JobRequest.GenerateDescription(found.version(), request.language(), request.models(),
+                        request.polish(), request.templateMode());
+        return submitter.submit(JobType.GENERATE_DESCRIPTION, externalId, pinned);
     }
 
     @Override

@@ -268,7 +268,9 @@ Further rules:
 
 - **Resubmission:** an identical request while its job is active returns the same ticket
   (`reused: true`). A *different* request for the same product and kind is refused with
-  `409 JOB_ALREADY_RUNNING`, and `relatedId` names the active job.
+  `409 JOB_ALREADY_RUNNING`, and `relatedId` names the active job. A finished job is reused for an
+  identical request too. A description request without `structuredDataVersion` is pinned to the
+  latest version at submission, so it regenerates once newer structured data exists.
 - **Retries:** transient failures (an unreachable server, a busy endpoint, a malformed model
   answer) are retried with exponential backoff, five attempts by default. Other failures end the
   job at once.

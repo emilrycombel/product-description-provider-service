@@ -164,6 +164,30 @@ class DescriptionJobHandlerTest {
     }
 
     @Test
+    void resubmittingAfterNewDataRegeneratesInsteadOfReusingTheOldJob() {
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+        Job first = generate(FIRST, request(false, TemplateMode.NONE));
+        JobTicket repeat = world.descriptionService.submit(FIRST, request(false, TemplateMode.NONE));
+        assertThat(repeat.reused()).isTrue();
+        assertThat(repeat.jobId()).isEqualTo(first.id());
+
+        world.structuredService.patchFacts(FIRST, Map.of("hardness", Optional.of(List.of("10H"))));
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+        JobTicket again = world.descriptionService.submit(FIRST, request(false, TemplateMode.NONE));
+        world.runner.runNext();
+
+        assertThat(again.reused()).isFalse();
+        assertThat(again.jobId()).isNotEqualTo(first.id());
+        assertThat(world.jobQueries.get(again.jobId()).status()).isEqualTo(JobStatus.SUCCEEDED);
+        DescriptionView latest = world.descriptionService.latest(FIRST);
+        assertThat(latest.description().structuredDataVersion()).isEqualTo(2);
+        assertThat(latest.stale()).isFalse();
+        JobRequest.GenerateDescription explicit =
+                new JobRequest.GenerateDescription(2, "pl-PL", ModelSelection.NONE, false, TemplateMode.NONE);
+        assertThat(world.descriptionService.submit(FIRST, explicit).jobId()).isEqualTo(again.jobId());
+    }
+
+    @Test
     void needsACategoryAndExistingData() {
         world.storeData("NOCAT", null, Map.of("productType", List.of("x")));
 
