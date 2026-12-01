@@ -25,8 +25,8 @@ public interface CategoryRepository {
     /** The category and its ancestors, leaf first; empty if unknown. */
     List<CategoryId> chain(CategoryId id);
 
-    /** Assignable leaves whose path best matches the query, best first. */
-    List<Category> searchCandidates(String query, int limit);
+    /** Every assignable category: active leaves. Ranking happens in the core, see {@code CategoryRanker}. */
+    List<Category> assignableLeaves();
 
     /** Upserts the dump and retires categories absent from it, in one transaction. */
     ImportStats replaceAll(List<Category> categories, Instant now);

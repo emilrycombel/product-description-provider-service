@@ -133,6 +133,9 @@ class ValueObjectsTest {
         assertThatThrownBy(() -> new JobRequest.GenerateDescription(null, "en-GB", ModelSelection.NONE, false,
                 TemplateMode.AUTO)).hasMessageContaining("only pl-PL");
         assertThat(new ProductIdentity("Case", "Ringke", null).memoryKey()).isEqualTo("ringke||case");
+        assertThat(new ProductIdentity("Case", null, null).searchText()).isEqualTo("Case");
+        assertThat(new ProductIdentity("Case", null, null, List.of("etui na telefon", "pokrowiec")).searchText())
+                .isEqualTo("etui na telefon pokrowiec");
         assertThatThrownBy(() -> new ProductIdentity(" ", null, null)).isInstanceOf(InvalidInputException.class);
         assertThat(CategoryAssignment.unresolved("x").needsReview()).isTrue();
         assertThatThrownBy(() -> new PromptVersion(java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), "p", 1,

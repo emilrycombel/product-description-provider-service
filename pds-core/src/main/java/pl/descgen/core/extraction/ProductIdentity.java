@@ -31,9 +31,9 @@ public record ProductIdentity(String productType, @Nullable String brand, @Nulla
         this(productType, brand, series, List.of());
     }
 
-    /** Text for category candidate search. */
+    /** Polish text for category search: the keywords, or the type when the model gave none. */
     public String searchText() {
-        return String.join(" ", categoryKeywordsPl) + " " + productType;
+        return categoryKeywordsPl.isEmpty() ? productType : String.join(" ", categoryKeywordsPl);
     }
 
     /** Key used to remember manual category choices for similar products. */

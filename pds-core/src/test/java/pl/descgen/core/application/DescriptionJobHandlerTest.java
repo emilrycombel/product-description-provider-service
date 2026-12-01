@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pl.descgen.core.common.ExternalId;
-import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.TransientFailureException;
 import pl.descgen.core.description.Description;
 import pl.descgen.core.description.DescriptionDraft;
@@ -164,12 +163,47 @@ class DescriptionJobHandlerTest {
     }
 
     @Test
-    void needsACategoryAndExistingData() {
-        world.storeData("NOCAT", null, Map.of("productType", List.of("x")));
+    void resubmittingAfterNewDataRegeneratesInsteadOfReusingTheOldJob() {
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+        Job first = generate(FIRST, request(false, TemplateMode.NONE));
+        JobTicket repeat = world.descriptionService.submit(FIRST, request(false, TemplateMode.NONE));
+        assertThat(repeat.reused()).isTrue();
+        assertThat(repeat.jobId()).isEqualTo(first.id());
 
-        assertThatThrownBy(() -> world.descriptionService.submit(ExternalId.of("NOCAT"),
-                request(false, TemplateMode.AUTO)))
-                .isInstanceOf(InvalidInputException.class).hasMessageContaining("no category");
+        world.structuredService.patchFacts(FIRST, Map.of("hardness", Optional.of(List.of("10H"))));
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+        JobTicket again = world.descriptionService.submit(FIRST, request(false, TemplateMode.NONE));
+        world.runner.runNext();
+
+        assertThat(again.reused()).isFalse();
+        assertThat(again.jobId()).isNotEqualTo(first.id());
+        assertThat(world.jobQueries.get(again.jobId()).status()).isEqualTo(JobStatus.SUCCEEDED);
+        DescriptionView latest = world.descriptionService.latest(FIRST);
+        assertThat(latest.description().structuredDataVersion()).isEqualTo(2);
+        assertThat(latest.stale()).isFalse();
+        JobRequest.GenerateDescription explicit =
+                new JobRequest.GenerateDescription(2, "pl-PL", ModelSelection.NONE, false, TemplateMode.NONE);
+        assertThat(world.descriptionService.submit(FIRST, explicit).jobId()).isEqualTo(again.jobId());
+    }
+
+    @Test
+    void generatesWithoutACategoryUsingDefaultsAndNoTemplate() {
+        ExternalId nocat = ExternalId.of("NOCAT");
+        world.storeData(nocat.value(), null, CoreWorld.glassFacts("iPhone 16", "czarny", "5901234123457"));
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+
+        Job job = generate(nocat, request(false, TemplateMode.AUTO));
+
+        assertThat(job.status()).isEqualTo(JobStatus.SUCCEEDED);
+        Description description = world.descriptionService.latest(nocat).description();
+        assertThat(description.promptLabel()).isEqualTo("default-description@1");
+        assertThat(description.templateId()).isNull();
+        assertThat(description.warnings()).contains(DescriptionJobHandler.NO_CATEGORY_WARNING);
+        assertThat(world.templates.byId).isEmpty();
+    }
+
+    @Test
+    void needsExistingData() {
         assertThatThrownBy(() -> world.descriptionService.submit(ExternalId.of("MISSING"),
                 request(false, TemplateMode.AUTO))).hasMessageContaining("not found");
         assertThatThrownBy(() -> world.descriptionService.latest(ExternalId.of("MISSING")))
