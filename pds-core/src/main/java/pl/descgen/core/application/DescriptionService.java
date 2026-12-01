@@ -2,7 +2,6 @@ package pl.descgen.core.application;
 
 import java.util.Optional;
 import pl.descgen.core.common.ExternalId;
-import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.NotFoundException;
 import pl.descgen.core.description.Description;
 import pl.descgen.core.job.JobRequest;
@@ -40,10 +39,6 @@ public final class DescriptionService implements DescriptionUseCases {
                 : structured.findVersion(externalId, version);
         StructuredData found = data.orElseThrow(() -> new NotFoundException("structured data of product",
                 externalId + (version == null ? "" : " v" + version)));
-        if (found.needsCategory()) {
-            throw new InvalidInputException("NEEDS_CATEGORY",
-                    "structured data v" + found.version() + " has no category; set one first");
-        }
         // Pin "latest" to the version found now: the request then differs once newer data exists,
         // so it is not mistaken for a repeat of the job that described the older data.
         JobRequest.GenerateDescription pinned = version != null ? request

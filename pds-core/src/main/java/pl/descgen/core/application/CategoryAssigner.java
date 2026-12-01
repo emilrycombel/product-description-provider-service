@@ -7,6 +7,7 @@ import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryAssignment;
 import pl.descgen.core.category.CategoryChoice;
 import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.category.CategoryRanker;
 import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.extraction.ProductIdentity;
 import pl.descgen.core.llm.ResolvedModel;
@@ -21,7 +22,7 @@ import pl.descgen.core.product.Fact;
  */
 public final class CategoryAssigner {
 
-    static final int CANDIDATES = 15;
+    static final int CANDIDATES = 25;
     static final double MIN_CONFIDENCE = 0.5;
 
     private final CategoryRepository categories;
@@ -47,8 +48,8 @@ public final class CategoryAssigner {
 
     public CategoryAssignment assign(ProductIdentity identity, List<Fact> facts, String bestTitle,
             String systemPrompt, ResolvedModel model) {
-        List<Category> candidates = new ArrayList<>(categories.searchCandidates(
-                identity.searchText() + " " + bestTitle, CANDIDATES));
+        List<Category> candidates = new ArrayList<>(CategoryRanker.rank(identity.searchText(),
+                identity.productType() + " " + bestTitle, categories.assignableLeaves(), CANDIDATES));
         Optional<Category> remembered = memory.find(identity.memoryKey())
                 .flatMap(categories::find)
                 .filter(Category::assignable);

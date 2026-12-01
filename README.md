@@ -165,9 +165,16 @@ cannot place them.
 Categories come from an Allegro category dump that you import, so the service needs no Allegro
 API access. Only leaf categories are assignable. When extraction is not given a category:
 
-1. A trigram search over category names and paths shortlists candidates.
-2. Earlier decisions for similar products are added to the shortlist.
-3. A model picks one with a confidence. Below 0.5 the product stays `needsCategory`.
+1. The extraction model gives 2–5 Polish keyword phrases a buyer would use ("szkło hartowane",
+   "etui na telefon"). Allegro category names are Polish, so supplier titles in other languages
+   only add context.
+2. Every active leaf category is ranked by the keyword words found in its path, across Polish
+   word forms (kabel / kable, szkło / szkła). Words the keywords repeat weigh more, and context
+   words such as "telefon" choose between same-named leaves ("Folie i szkła ochronne" exists for
+   phones, tablets and smartwatches). The best 25 form the shortlist.
+3. An earlier decision for a similar product (same brand, series and type) goes to the top.
+4. A model picks one from the shortlist with a confidence. Below 0.5 the product stays
+   `needsCategory`, and the reason is in the structured data's warnings.
 
 You can always set the category explicitly. Explicit choices are remembered for similar products.
 
@@ -184,7 +191,9 @@ A description is generated from one structured-data version, by default the late
 
 **Pipeline:**
 
-1. The model writes the description from the facts, using the category's prompt.
+1. The model writes the description from the facts, using the category's prompt. Without a
+   category the default prompt is used, no collection template is made or reused, and the
+   description carries a warning; Allegro still needs the category when you create the offer.
 2. A validator checks the HTML policy, title rules, size, image ids, and every EAN or SKU against
    the facts.
 3. If anything fails, the model gets one repair turn with the exact violations.
@@ -479,7 +488,7 @@ violations when there are several.
 |---|---|---|
 | `400` | Malformed or invalid input | `INVALID_INPUT`, `UNSUPPORTED_LANGUAGE`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`, `CATEGORY_NOT_ASSIGNABLE`, `UNKNOWN_MODEL`, `UNKNOWN_ENDPOINT`, `WRONG_STAGE`, `MISSING_CAPABILITY`, `API_KEY_OVER_HTTP`, `FILE_TOO_LARGE` |
 | `404` | Unknown product, version, job, model, endpoint, prompt, category or template | `NOT_FOUND` |
-| `409` | Conflicting state | `JOB_ALREADY_RUNNING`, `VERSION_CLASH` (retry), `NEEDS_CATEGORY`, `MISSING_GALLERY_URL`, `ENDPOINT_IN_USE`, `MODEL_IN_USE`, `PROMPT_EXISTS` |
+| `409` | Conflicting state | `JOB_ALREADY_RUNNING`, `VERSION_CLASH` (retry), `MISSING_GALLERY_URL`, `ENDPOINT_IN_USE`, `MODEL_IN_USE`, `PROMPT_EXISTS` |
 | `422` | No usable model for a stage when a job resolves it | `NO_MODEL_CONFIGURED`, `MODEL_NOT_FOUND`, `ENDPOINT_NOT_FOUND`, `MISSING_CAPABILITY`, `API_KEY_OVER_HTTP` |
 
 A failed job reports its error in the same shape under `error` in `GET /jobs/{jobId}`. Further
@@ -688,7 +697,7 @@ request.
 | `400 MISSING_CAPABILITY` when setting a default | Declare the capability (e.g. `VISION`) on the model, after checking it with `:test` |
 | `400`/`422 API_KEY_OVER_HTTP` | The endpoint is plain http on another host and has an API key: use https, or allow it with `PDS_LLM_ALLOW_API_KEYS_OVER_HTTP=true` |
 | Jobs end with `TRANSIENT_FAILURE` "busy" | More parallel calls than `maxConcurrency` for longer than `pds.llm.permit-wait`: raise either one, or add workers on another server |
-| `409 NEEDS_CATEGORY` when generating | No category was chosen with confidence: `PUT …/category` |
+| `needsCategory: true` after extraction | The structured data's warnings give the reason. Import the category dump if none was found; otherwise set it: `PUT …/category` |
 | `409 MISSING_GALLERY_URL` for `format=allegro` | Set gallery URLs for the images the description uses: `PUT …/images/{imageId}/gallery-url` |
 | Images missing from structured data | See `warnings`: blocked address, too large, not an image, or duplicate of another image |
 | A sibling did not reuse a template | The templatizer refused (see the job's warnings), the facts differ in a non-variant key, or `templateMode` was `NONE` |

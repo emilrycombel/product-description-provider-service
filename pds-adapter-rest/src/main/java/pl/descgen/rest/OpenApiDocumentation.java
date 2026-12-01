@@ -50,8 +50,8 @@ public class OpenApiDocumentation {
                 + " `code` names the rule, `details` lists individual violations.");
         out.put("404", "The product, version, job, model, prompt, category or template does not exist.");
         out.put("409", "Conflict: a job of this kind is already running for the product (`relatedId` is its id),"
-                + " a concurrent write took the same version (retry), the product needs a category first,"
-                + " or gallery URLs are missing for the Allegro rendering.");
+                + " a concurrent write took the same version (retry), or gallery URLs are missing for the"
+                + " Allegro rendering.");
         out.put("422", "No usable model for a stage: no default, an unknown model, a missing capability, or an"
                 + " endpoint that would send its API key over plain http.");
         return Map.copyOf(out);

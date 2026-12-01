@@ -48,6 +48,9 @@ import pl.descgen.core.template.Templatizer;
  */
 public final class DescriptionJobHandler implements JobHandler {
 
+    static final String NO_CATEGORY_WARNING =
+            "no category: default description prompt used and collection templates skipped";
+
     private final StructuredDataRepository structured;
     private final DescriptionRepository descriptions;
     private final TemplateRepository templates;
@@ -92,11 +95,9 @@ public final class DescriptionJobHandler implements JobHandler {
         }
         ExternalId externalId = Objects.requireNonNull(job.externalId(), "externalId");
         StructuredData data = load(externalId, request.structuredDataVersion());
+        // Without a category: the default prompt and variant keys, and no collection template
+        // (the fingerprint needs a category), so a sibling is never matched across categories.
         CategoryId categoryId = data.categoryId();
-        if (categoryId == null) {
-            throw new InvalidInputException("NEEDS_CATEGORY",
-                    "structured data v" + data.version() + " has no category; set one first");
-        }
         EffectivePrompt prompt = prompts.resolve(LlmStage.DESCRIPTION, categoryId);
         StructuredData latest = structured.findLatest(externalId).orElse(data);
         Map<String, String> galleryUrls = GalleryUrls.forVersion(data, latest, galleries.findAll(externalId));
@@ -131,6 +132,9 @@ public final class DescriptionJobHandler implements JobHandler {
 
         UUID descriptionId = ids.newId();
         List<String> warnings = new ArrayList<>(draft.modelWarnings());
+        if (categoryId == null) {
+            warnings.add(NO_CATEGORY_WARNING);
+        }
         UUID templateId = null;
         if (fingerprint.isPresent()) {
             templateId = createTemplate(fingerprint.get(), request.templateMode(), draft, data, keys, prompt,

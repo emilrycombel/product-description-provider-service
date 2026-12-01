@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -295,19 +294,8 @@ public final class InMemoryRepositories {
         }
 
         @Override
-        public List<Category> searchCandidates(String query, int limit) {
-            Set<String> words = new HashSet<>(List.of(query.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")));
-            words.removeIf(w -> w.length() <= 2);
-            // like the trigram search: best matches first, then the limit
-            Map<Category, Long> scores = new LinkedHashMap<>();
-            byId.values().stream().filter(Category::assignable).forEach(c -> scores.put(c, words.stream()
-                    .filter(w -> c.path().toLowerCase(Locale.ROOT).contains(w)).count()));
-            return scores.entrySet().stream()
-                    .filter(e -> e.getValue() > 0)
-                    .sorted(Map.Entry.<Category, Long>comparingByValue().reversed())
-                    .limit(limit)
-                    .map(Map.Entry::getKey)
-                    .toList();
+        public List<Category> assignableLeaves() {
+            return byId.values().stream().filter(Category::assignable).toList();
         }
 
         @Override

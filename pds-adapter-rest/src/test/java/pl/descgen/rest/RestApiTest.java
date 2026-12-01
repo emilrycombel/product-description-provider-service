@@ -260,7 +260,7 @@ class RestApiTest {
                 new pl.descgen.core.llm.ModelConfigurationException("NO_MODEL_CONFIGURED", "x"))
                         .value()).isEqualTo(422);
         org.assertj.core.api.Assertions.assertThat(ProblemHandler.statusOf(
-                new pl.descgen.core.common.InvalidInputException("NEEDS_CATEGORY", "x")).value()).isEqualTo(409);
+                new pl.descgen.core.common.InvalidInputException("INVALID_INPUT", "x")).value()).isEqualTo(400);
         org.assertj.core.api.Assertions.assertThat(ExternalId.of("x").value()).isEqualTo("x");
     }
 }

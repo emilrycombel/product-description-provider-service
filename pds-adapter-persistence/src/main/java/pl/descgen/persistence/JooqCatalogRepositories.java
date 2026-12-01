@@ -4,13 +4,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jooq.DSLContext;
-import org.jooq.Field;
 import org.jooq.Record1;
 import org.jooq.Record;
 import org.jooq.exception.DataAccessException;
@@ -30,7 +28,6 @@ import pl.descgen.core.prompt.PromptVersion;
 public final class JooqCatalogRepositories implements CategoryRepository, CategoryMemory, PromptRepository {
 
     static final int MAX_CHAIN_DEPTH = 32;
-    static final double MIN_SIMILARITY = 0.3;
 
     private final DSLContext dsl;
 
@@ -63,20 +60,11 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
         return out;
     }
 
-    /**
-     * Trigram match in both directions: how well a category name occurs inside the query (short
-     * names, long queries) and how well the query occurs inside the full path.
-     */
     @Override
-    public List<Category> searchCandidates(String query, int limit) {
-        String q = query.toLowerCase(Locale.ROOT);
-        Field<Double> score = DSL.field("greatest(word_similarity(lower({0}), {1}), word_similarity({1}, lower({2})))",
-                Double.class, Db.Category.NAME, DSL.val(q), Db.Category.PATH);
+    public List<Category> assignableLeaves() {
         return dsl.select().from(Db.Category.T)
                 .where(Db.Category.LEAF.isTrue().and(Db.Category.RETIRED.isFalse()))
-                .and(score.gt(MIN_SIMILARITY))
-                .orderBy(score.desc(), Db.Category.PATH)
-                .limit(limit)
+                .orderBy(Db.Category.PATH)
                 .fetch(JooqCatalogRepositories::toCategory);
     }
 

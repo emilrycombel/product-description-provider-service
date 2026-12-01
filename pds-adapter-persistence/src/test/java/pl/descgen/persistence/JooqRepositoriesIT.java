@@ -102,8 +102,8 @@ class JooqRepositoriesIT {
 
         assertThat(catalog.chain(CategoryId.of("3"))).extracting(CategoryId::value).containsExactly("3", "2", "1");
         assertThat(catalog.chain(CategoryId.of("404"))).isEmpty();
-        assertThat(catalog.searchCandidates("szkło hartowane do iPhone 16 tempered glass", 5))
-                .extracting(c -> c.id().value()).first().isEqualTo("3");
+        assertThat(catalog.assignableLeaves()).extracting(c -> c.id().value()).contains("3")
+                .allSatisfy(id -> assertThat(catalog.find(CategoryId.of(id)).orElseThrow().assignable()).isTrue());
         assertThat(catalog.count()).isEqualTo(4);
 
         CategoryRepository.ImportStats stats = catalog.replaceAll(List.of(

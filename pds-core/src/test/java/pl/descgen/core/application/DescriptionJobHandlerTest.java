@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pl.descgen.core.common.ExternalId;
-import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.TransientFailureException;
 import pl.descgen.core.description.Description;
 import pl.descgen.core.description.DescriptionDraft;
@@ -188,12 +187,23 @@ class DescriptionJobHandlerTest {
     }
 
     @Test
-    void needsACategoryAndExistingData() {
-        world.storeData("NOCAT", null, Map.of("productType", List.of("x")));
+    void generatesWithoutACategoryUsingDefaultsAndNoTemplate() {
+        ExternalId nocat = ExternalId.of("NOCAT");
+        world.storeData(nocat.value(), null, CoreWorld.glassFacts("iPhone 16", "czarny", "5901234123457"));
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
 
-        assertThatThrownBy(() -> world.descriptionService.submit(ExternalId.of("NOCAT"),
-                request(false, TemplateMode.AUTO)))
-                .isInstanceOf(InvalidInputException.class).hasMessageContaining("no category");
+        Job job = generate(nocat, request(false, TemplateMode.AUTO));
+
+        assertThat(job.status()).isEqualTo(JobStatus.SUCCEEDED);
+        Description description = world.descriptionService.latest(nocat).description();
+        assertThat(description.promptLabel()).isEqualTo("default-description@1");
+        assertThat(description.templateId()).isNull();
+        assertThat(description.warnings()).contains(DescriptionJobHandler.NO_CATEGORY_WARNING);
+        assertThat(world.templates.byId).isEmpty();
+    }
+
+    @Test
+    void needsExistingData() {
         assertThatThrownBy(() -> world.descriptionService.submit(ExternalId.of("MISSING"),
                 request(false, TemplateMode.AUTO))).hasMessageContaining("not found");
         assertThatThrownBy(() -> world.descriptionService.latest(ExternalId.of("MISSING")))

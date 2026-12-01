@@ -1,6 +1,5 @@
 package pl.descgen.rest;
 
-import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -17,8 +16,6 @@ import pl.descgen.core.llm.ModelConfigurationException;
 /** RFC 9457 problem responses with the domain's stable {@code code}. */
 @RestControllerAdvice(basePackages = "pl.descgen.rest")
 public class ProblemHandler {
-
-    private static final Set<String> CONFLICT_CODES = Set.of("NEEDS_CATEGORY");
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail domain(DomainException e) {
@@ -39,8 +36,7 @@ public class ProblemHandler {
         if (e instanceof NotFoundException) {
             return HttpStatus.NOT_FOUND;
         }
-        if (e instanceof ConflictException || e instanceof AllegroDescriptionRenderer.MissingGalleryUrlException
-                || CONFLICT_CODES.contains(e.code())) {
+        if (e instanceof ConflictException || e instanceof AllegroDescriptionRenderer.MissingGalleryUrlException) {
             return HttpStatus.CONFLICT;
         }
         if (e instanceof ModelConfigurationException) {
