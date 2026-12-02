@@ -342,7 +342,7 @@ public final class InMemoryRepositories {
         }
 
         @Override
-        public synchronized <T> T exclusively(java.util.function.Supplier<T> work) {
+        public <T> T exclusively(java.util.function.Supplier<T> work) {
             return work.get();
         }
 
