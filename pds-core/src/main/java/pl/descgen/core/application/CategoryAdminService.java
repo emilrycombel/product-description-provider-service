@@ -3,8 +3,12 @@ package pl.descgen.core.application;
 import java.io.InputStream;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -104,76 +108,108 @@ public final class CategoryAdminService implements CategoryAdministration {
     @Override
     public Category create(CategoryId id, @Nullable CategoryId parent, String name, boolean leaf) {
         String clean = validName(name);
-        if (categories.find(id).isPresent()) {
-            throw new ConflictException("CATEGORY_EXISTS", "category " + id.value() + " already exists"
-                    + "; edit or restore it instead", id.value());
-        }
-        List<Category> changed = new ArrayList<>();
-        String path = clean;
-        if (parent != null) {
-            Category above = category(parent);
-            if (above.retired()) {
-                throw new InvalidInputException("parent " + parent.value() + " is retired; restore it first");
+        return categories.exclusively(() -> {
+            if (categories.find(id).isPresent()) {
+                throw new ConflictException("CATEGORY_EXISTS", "category " + id.value() + " already exists"
+                        + "; edit or restore it instead", id.value());
             }
-            path = above.path() + CategoryTreeBuilder.PATH_SEPARATOR + clean;
-            if (above.leaf()) {
-                changed.add(new Category(above.id(), above.parentId(), above.name(), above.path(), false, false));
+            List<Category> changed = new ArrayList<>();
+            String path = clean;
+            if (parent != null) {
+                Category above = category(parent);
+                if (above.retired()) {
+                    throw new InvalidInputException("parent " + parent.value() + " is retired; restore it first");
+                }
+                path = above.path() + CategoryTreeBuilder.PATH_SEPARATOR + clean;
+                branch(above).ifPresent(changed::add);
             }
-        }
-        Category created = new Category(id, parent, clean, path, leaf, false);
-        changed.add(created);
-        categories.saveAll(changed, clock.instant());
-        return created;
+            Category created = new Category(id, parent, clean, path, leaf, false);
+            changed.add(created);
+            categories.saveAll(changed, clock.instant());
+            return created;
+        });
     }
 
     @Override
     public Category update(CategoryId id, String name, boolean leaf) {
-        Category current = category(id);
         String clean = validName(name);
-        List<Category> below = categories.descendants(id);
-        if (leaf && below.stream().anyMatch(c -> !c.retired())) {
-            throw new InvalidInputException("category " + id.value() + " has subcategories, so it cannot be a leaf");
-        }
-        CategoryId parent = current.parentId();
-        String path = parent == null ? clean : categories.find(parent)
-                .map(p -> p.path() + CategoryTreeBuilder.PATH_SEPARATOR + clean).orElse(clean);
-        Category updated = new Category(id, parent, clean, path, leaf, current.retired());
-        List<Category> changed = new ArrayList<>();
-        changed.add(updated);
-        if (!path.equals(current.path())) {
-            // every path below starts with the old path followed by the separator
-            int keep = current.path().length();
-            for (Category c : below) {
-                changed.add(new Category(c.id(), c.parentId(), c.name(), path + c.path().substring(keep), c.leaf(),
-                        c.retired()));
+        return categories.exclusively(() -> {
+            Category current = category(id);
+            List<Category> below = categories.descendants(id);
+            if (leaf && below.stream().anyMatch(c -> !c.retired())) {
+                throw new InvalidInputException("category " + id.value()
+                        + " has subcategories, so it cannot be a leaf");
             }
+            CategoryId parent = current.parentId();
+            String path = parent == null ? clean : categories.find(parent)
+                    .map(p -> p.path() + CategoryTreeBuilder.PATH_SEPARATOR + clean).orElse(clean);
+            Category updated = new Category(id, parent, clean, path, leaf, current.retired());
+            List<Category> changed = new ArrayList<>();
+            changed.add(updated);
+            Map<CategoryId, List<Category>> byParent = new HashMap<>();
+            for (Category c : below) {
+                byParent.computeIfAbsent(Objects.requireNonNull(c.parentId()), k -> new ArrayList<>()).add(c);
+            }
+            rebuildPaths(id, path, byParent, changed);
+            categories.saveAll(changed, clock.instant());
+            return updated;
+        });
+    }
+
+    /**
+     * Recomputes the paths below a category from parent links and names, retired categories
+     * included. Paths are not sliced from the old path: an import may have left them inconsistent.
+     */
+    private static void rebuildPaths(CategoryId parent, String parentPath, Map<CategoryId, List<Category>> byParent,
+            List<Category> changed) {
+        for (Category c : byParent.getOrDefault(parent, List.of())) {
+            String path = parentPath + CategoryTreeBuilder.PATH_SEPARATOR + c.name();
+            if (!path.equals(c.path())) {
+                changed.add(new Category(c.id(), c.parentId(), c.name(), path, c.leaf(), c.retired()));
+            }
+            rebuildPaths(c.id(), path, byParent, changed);
         }
-        categories.saveAll(changed, clock.instant());
-        return updated;
     }
 
     @Override
     public Category retire(CategoryId id) {
-        Category current = category(id);
-        List<Category> changed = new ArrayList<>();
-        changed.add(current);
-        changed.addAll(categories.descendants(id));
-        categories.saveAll(changed.stream().filter(c -> !c.retired())
-                .map(c -> new Category(c.id(), c.parentId(), c.name(), c.path(), c.leaf(), true)).toList(),
-                clock.instant());
-        return category(id);
+        return categories.exclusively(() -> {
+            Category current = category(id);
+            List<Category> changed = new ArrayList<>();
+            changed.add(current);
+            changed.addAll(categories.descendants(id));
+            categories.saveAll(changed.stream().filter(c -> !c.retired())
+                    .map(c -> new Category(c.id(), c.parentId(), c.name(), c.path(), c.leaf(), true)).toList(),
+                    clock.instant());
+            return category(id);
+        });
     }
 
     @Override
     public Category restore(CategoryId id) {
-        Category current = category(id);
-        CategoryId parent = current.parentId();
-        if (parent != null && categories.find(parent).map(Category::retired).orElse(false)) {
-            throw new InvalidInputException("parent " + parent.value() + " is retired; restore it first");
-        }
-        Category restored = new Category(id, parent, current.name(), current.path(), current.leaf(), false);
-        categories.saveAll(List.of(restored), clock.instant());
-        return restored;
+        return categories.exclusively(() -> {
+            Category current = category(id);
+            CategoryId parent = current.parentId();
+            List<Category> changed = new ArrayList<>();
+            if (parent != null) {
+                Optional<Category> above = categories.find(parent);
+                if (above.map(Category::retired).orElse(false)) {
+                    throw new InvalidInputException("parent " + parent.value() + " is retired; restore it first");
+                }
+                // a parent marked as leaf while this child was retired holds an active child again
+                above.flatMap(CategoryAdminService::branch).ifPresent(changed::add);
+            }
+            Category restored = new Category(id, parent, current.name(), current.path(), current.leaf(), false);
+            changed.add(restored);
+            categories.saveAll(changed, clock.instant());
+            return restored;
+        });
+    }
+
+    /** The parent turned into a branch if it is a leaf: only leaves hold offers, so a parent cannot be one. */
+    private static Optional<Category> branch(Category parent) {
+        return parent.leaf() ? Optional.of(new Category(parent.id(), parent.parentId(), parent.name(), parent.path(),
+                false, parent.retired())) : Optional.empty();
     }
 
     private static String validName(String name) {

@@ -157,6 +157,31 @@ class JooqRepositoriesIT {
     }
 
     @Test
+    void categoryEditsRunInOneTransactionAndImportsKeepRetiredFlags() {
+        JooqCatalogRepositories catalog = catalog();
+        Category renamed = new Category(CategoryId.of("2"), CategoryId.of("1"), "Telefony!",
+                "Elektronika > Telefony!", false, false);
+
+        assertThatThrownBy(() -> catalog.exclusively(() -> {
+            catalog.saveAll(List.of(renamed), now);
+            assertThat(catalog.find(CategoryId.of("2"))).contains(renamed);
+            throw new IllegalStateException("edit failed after its write");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(catalog.find(CategoryId.of("2")).orElseThrow().name()).isEqualTo("Telefony");
+
+        int children = catalog.exclusively(() -> catalog.exclusively(
+                () -> catalog.children(CategoryId.of("2")).size()));
+        assertThat(children).isEqualTo(2);
+
+        catalog.replaceAll(List.of(
+                new Category(CategoryId.of("1"), null, "Elektronika", "Elektronika", false, false),
+                new Category(CategoryId.of("3"), CategoryId.of("1"), "Szkła", "Elektronika > Szkła", true, true)),
+                now);
+        assertThat(catalog.find(CategoryId.of("3")).orElseThrow().retired()).isTrue();
+        assertThat(catalog.find(CategoryId.of("1")).orElseThrow().retired()).isFalse();
+    }
+
+    @Test
     void promptsVersionsDefaultsAndAssignments() {
         JooqCatalogRepositories catalog = catalog();
         Prompt first = new Prompt(UUID.randomUUID(), "default-description", LlmStage.DESCRIPTION, true);

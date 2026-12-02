@@ -46,7 +46,7 @@ public final class CategoryTreeBuilder {
             String path = pathOf(rec, byId, paths, warnings);
             String parent = effectiveParent(rec, byId);
             out.add(new Category(CategoryId.of(rec.id()), parent == null ? null : CategoryId.of(parent),
-                    rec.name(), path, rec.leaf(), false));
+                    rec.name(), path, rec.leaf(), rec.retired()));
         }
         return new Result(out, warnings);
     }

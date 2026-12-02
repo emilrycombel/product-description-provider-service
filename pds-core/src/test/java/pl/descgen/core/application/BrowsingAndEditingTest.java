@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.category.CategoryNode;
+import pl.descgen.core.category.CategoryRecord;
+import pl.descgen.core.category.CategoryTreeBuilder;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.common.InvalidInputException;
@@ -139,6 +141,49 @@ class BrowsingAndEditingTest {
         world.categories.add(new Category(CategoryId.of("7"), CategoryId.of("gone"), "Orphan", "Orphan", true, true));
         assertThat(world.categoryAdmin.restore(CategoryId.of("7")).retired()).isFalse();
         assertThat(world.categoryAdmin.update(CategoryId.of("7"), "Sierota", true).path()).isEqualTo("Sierota");
+    }
+
+    @Test
+    void anExportedTreeReimportsWithItsRetiredCategories() {
+        world.categoryAdmin.retire(CoreWorld.GLASS);
+        List<CategoryRecord> dump = world.categoryAdmin.export().stream()
+                .map(c -> new CategoryRecord(c.id().value(), c.parentId() == null ? null : c.parentId().value(),
+                        c.name(), c.leaf(), c.retired()))
+                .toList();
+        world.categoryAdmin.restore(CoreWorld.GLASS);
+
+        world.categories.replaceAll(new CategoryTreeBuilder().build(dump).categories(), CoreWorld.T0);
+
+        assertThat(world.categoryAdmin.category(CoreWorld.GLASS).retired()).isTrue();
+        assertThat(world.categoryAdmin.category(CoreWorld.CASES).retired()).isFalse();
+    }
+
+    @Test
+    void renamesRebuildPathsFromParentsEvenWhenAnImportLeftThemStale() {
+        // an import renamed the root to "X" and retired the child without touching its old path
+        world.categories.add(new Category(CoreWorld.ROOT, null, "X", "X", false, false));
+        world.categories.add(new Category(CoreWorld.PHONES, CoreWorld.ROOT, "Telefony i Akcesoria",
+                "Elektronika > Telefony i Akcesoria", false, true));
+
+        world.categoryAdmin.update(CoreWorld.ROOT, "Y", false);
+
+        assertThat(world.categoryAdmin.category(CoreWorld.PHONES).path()).isEqualTo("Y > Telefony i Akcesoria");
+        assertThat(world.categoryAdmin.category(CoreWorld.PHONES).retired()).isTrue();
+        assertThat(world.categoryAdmin.category(CoreWorld.GLASS).path())
+                .startsWith("Y > Telefony i Akcesoria > ");
+    }
+
+    @Test
+    void restoringAChildTurnsALeafParentBackIntoABranch() {
+        world.categoryAdmin.retire(CoreWorld.GLASS);
+        world.categoryAdmin.retire(CoreWorld.CASES);
+        world.categoryAdmin.update(CoreWorld.PHONES, "Telefony i Akcesoria", true);
+
+        world.categoryAdmin.restore(CoreWorld.CASES);
+
+        assertThat(world.categoryAdmin.category(CoreWorld.PHONES).leaf()).isFalse();
+        assertThat(world.categoryAdmin.category(CoreWorld.CASES).retired()).isFalse();
+        assertThat(world.categories.assignableLeaves()).extracting(Category::id).doesNotContain(CoreWorld.PHONES);
     }
 
     @Test
