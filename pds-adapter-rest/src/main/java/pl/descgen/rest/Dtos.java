@@ -322,11 +322,6 @@ final class Dtos {
     }
 
     /**
-     * Stage default.
-     *
-     * @param model model name
-     */
-    /**
      * A new category.
      *
      * @param id       category id, the Allegro id for real categories
@@ -362,6 +357,11 @@ final class Dtos {
             @Nullable Boolean leaf) {
     }
 
+    /**
+     * Stage default.
+     *
+     * @param model model name
+     */
     @Schema(description = "Default model of a stage.")
     record StageDefaultRequest(
             @Schema(
