@@ -174,6 +174,21 @@ class BrowsingAndEditingTest {
     }
 
     @Test
+    void restoringRebuildsThePathFromTheParentAsItIsNow() {
+        // an import renamed the root to "X" and retired the omitted child, keeping its old path
+        world.categories.add(new Category(CoreWorld.ROOT, null, "X", "X", false, false));
+        world.categories.add(new Category(CoreWorld.PHONES, CoreWorld.ROOT, "Telefony i Akcesoria",
+                "Elektronika > Telefony i Akcesoria", false, true));
+
+        Category restored = world.categoryAdmin.restore(CoreWorld.PHONES);
+
+        assertThat(restored.path()).isEqualTo("X > Telefony i Akcesoria");
+        assertThat(world.categoryAdmin.category(CoreWorld.PHONES).path()).isEqualTo("X > Telefony i Akcesoria");
+        Category below = world.categoryAdmin.create(CategoryId.of("6"), CoreWorld.PHONES, "Ładowarki", true);
+        assertThat(below.path()).isEqualTo("X > Telefony i Akcesoria > Ładowarki");
+    }
+
+    @Test
     void restoringAChildTurnsALeafParentBackIntoABranch() {
         world.categoryAdmin.retire(CoreWorld.GLASS);
         world.categoryAdmin.retire(CoreWorld.CASES);

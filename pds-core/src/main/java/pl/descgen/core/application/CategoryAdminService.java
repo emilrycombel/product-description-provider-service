@@ -191,15 +191,17 @@ public final class CategoryAdminService implements CategoryAdministration {
             Category current = category(id);
             CategoryId parent = current.parentId();
             List<Category> changed = new ArrayList<>();
-            if (parent != null) {
-                Optional<Category> above = categories.find(parent);
-                if (above.map(Category::retired).orElse(false)) {
-                    throw new InvalidInputException("parent " + parent.value() + " is retired; restore it first");
-                }
-                // a parent marked as leaf while this child was retired holds an active child again
-                above.flatMap(CategoryAdminService::branch).ifPresent(changed::add);
+            Optional<Category> above = parent == null ? Optional.empty() : categories.find(parent);
+            if (above.map(Category::retired).orElse(false)) {
+                throw new InvalidInputException("parent " + Objects.requireNonNull(parent).value()
+                        + " is retired; restore it first");
             }
-            Category restored = new Category(id, parent, current.name(), current.path(), current.leaf(), false);
+            // a parent marked as leaf while this child was retired holds an active child again
+            above.flatMap(CategoryAdminService::branch).ifPresent(changed::add);
+            // the path from the parent as it is now: an import may have renamed it after retiring this one
+            String path = above.map(p -> p.path() + CategoryTreeBuilder.PATH_SEPARATOR + current.name())
+                    .orElse(current.name());
+            Category restored = new Category(id, parent, current.name(), path, current.leaf(), false);
             changed.add(restored);
             categories.saveAll(changed, clock.instant());
             return restored;
