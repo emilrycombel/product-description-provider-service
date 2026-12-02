@@ -290,5 +290,26 @@ class ProductDescriptionFlowIT {
         assertThat(send("GET", "/admin/products/GLASS-IP16", null, null).body())
                 .contains("Description v" + count + " of " + count);
         assertThat(send("GET", "/admin/llm", null, null).body()).contains("Save all defaults");
+
+        // the downloaded tree imports back as it was, retired subtree included
+        json("POST", "/api/v1/categories/2:retire", null);
+        HttpResponse<String> exported = send("GET", "/api/v1/categories:export", null, null);
+        assertThat(exported.statusCode()).isEqualTo(200);
+        json("POST", "/api/v1/categories/2:restore", null);
+        json("POST", "/api/v1/categories/5:restore", null);
+        assertThat(json("GET", "/api/v1/categories/5", null).get("retired").asBoolean()).isFalse();
+
+        JsonNode reimport = awaitJob(json("POST", "/api/v1/categories:import", exported.body()));
+
+        // nothing new and nothing missing from the dump; the flags came from the file itself
+        assertThat(reimport.get("_links").get("result").get("href").asString())
+                .contains("inserted=0").contains("retired=0");
+        assertThat(json("GET", "/api/v1/categories/1", null).get("retired").asBoolean()).isFalse();
+        for (String id : List.of("2", "3", "4", "5")) {
+            JsonNode category = json("GET", "/api/v1/categories/" + id, null);
+            assertThat(category.get("retired").asBoolean()).as("category %s", id).isTrue();
+        }
+        assertThat(json("GET", "/api/v1/categories/5", null).get("path").asString())
+                .isEqualTo("Elektronika > Telefony > Ładowarki");
     }
 }
