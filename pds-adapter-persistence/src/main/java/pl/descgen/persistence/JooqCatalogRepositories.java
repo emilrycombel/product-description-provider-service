@@ -33,8 +33,10 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
     /** Advisory lock key serialising category edits and imports ("PDS-CATS" in ASCII). */
     static final long CATEGORY_TREE_LOCK = 0x5044_532D_4341_5453L;
 
+    /** The transaction of the category edit running on this thread, if any; see {@link #exclusively}. */
+    private static final ThreadLocal<@Nullable DSLContext> EDIT = new ThreadLocal<>();
+
     private final DSLContext dsl;
-    private final ThreadLocal<@Nullable DSLContext> edit = new ThreadLocal<>();
 
     public JooqCatalogRepositories(DSLContext dsl) {
         this.dsl = dsl;
@@ -44,23 +46,23 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
 
     /** The transaction of the edit running on this thread under {@link #exclusively}, else the shared context. */
     private DSLContext ctx() {
-        DSLContext locked = edit.get();
+        DSLContext locked = EDIT.get();
         return locked == null ? dsl : locked;
     }
 
     @Override
     public <T> T exclusively(Supplier<T> work) {
-        if (edit.get() != null) {
+        if (EDIT.get() != null) {
             return work.get();
         }
         return dsl.transactionResult(cfg -> {
             DSLContext tx = DSL.using(cfg);
             lockTree(tx);
-            edit.set(tx);
+            EDIT.set(tx);
             try {
                 return work.get();
             } finally {
-                edit.remove();
+                EDIT.remove();
             }
         });
     }
