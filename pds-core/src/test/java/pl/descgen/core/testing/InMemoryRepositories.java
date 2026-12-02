@@ -336,7 +336,6 @@ public final class InMemoryRepositories {
             return out;
         }
 
-
         @Override
         public List<Category> all() {
             return byId.values().stream().sorted(Comparator.comparing(Category::path)).toList();

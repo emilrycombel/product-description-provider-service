@@ -147,7 +147,6 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
                 .fetch(JooqCatalogRepositories::toCategory);
     }
 
-
     @Override
     public List<Category> all() {
         return dsl.select().from(Db.Category.T).orderBy(Db.Category.PATH)
