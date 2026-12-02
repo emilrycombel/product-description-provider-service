@@ -291,7 +291,11 @@ class ProductDescriptionFlowIT {
                 .contains("Description v" + count + " of " + count);
         assertThat(send("GET", "/admin/llm", null, null).body()).contains("Save all defaults");
 
-        // the downloaded tree imports back as it was, retired subtree included
+        exportedTreeImportsBackWithItsRetiredSubtree();
+    }
+
+    /** The downloaded tree imports back as it was, retired subtree included, through the real endpoints. */
+    private void exportedTreeImportsBackWithItsRetiredSubtree() throws IOException, InterruptedException {
         json("POST", "/api/v1/categories/2:retire", null);
         HttpResponse<String> exported = send("GET", "/api/v1/categories:export", null, null);
         assertThat(exported.statusCode()).isEqualTo(200);
