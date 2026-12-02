@@ -120,23 +120,7 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
                 } else if (!before.equals(c)) {
                     updated++;
                 }
-                String parent = c.parentId() == null ? null : c.parentId().value();
-                tx.insertInto(Db.Category.T)
-                        .set(Db.Category.ID, c.id().value())
-                        .set(Db.Category.PARENT_ID, parent)
-                        .set(Db.Category.NAME, c.name())
-                        .set(Db.Category.PATH, c.path())
-                        .set(Db.Category.LEAF, c.leaf())
-                        .set(Db.Category.RETIRED, c.retired())
-                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
-                        .onConflict(Db.Category.ID).doUpdate()
-                        .set(Db.Category.PARENT_ID, parent)
-                        .set(Db.Category.NAME, c.name())
-                        .set(Db.Category.PATH, c.path())
-                        .set(Db.Category.LEAF, c.leaf())
-                        .set(Db.Category.RETIRED, c.retired())
-                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
-                        .execute();
+                upsert(tx, c, now);
             }
             // by membership, not by timestamp: two imports at the same instant must still retire omissions
             // one array parameter, not one bind per id: Allegro dumps have tens of thousands of categories
@@ -193,23 +177,7 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
         ctx().transaction(cfg -> {
             DSLContext tx = DSL.using(cfg);
             for (Category c : categories) {
-                String parent = c.parentId() == null ? null : c.parentId().value();
-                tx.insertInto(Db.Category.T)
-                        .set(Db.Category.ID, c.id().value())
-                        .set(Db.Category.PARENT_ID, parent)
-                        .set(Db.Category.NAME, c.name())
-                        .set(Db.Category.PATH, c.path())
-                        .set(Db.Category.LEAF, c.leaf())
-                        .set(Db.Category.RETIRED, c.retired())
-                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
-                        .onConflict(Db.Category.ID).doUpdate()
-                        .set(Db.Category.PARENT_ID, parent)
-                        .set(Db.Category.NAME, c.name())
-                        .set(Db.Category.PATH, c.path())
-                        .set(Db.Category.LEAF, c.leaf())
-                        .set(Db.Category.RETIRED, c.retired())
-                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
-                        .execute();
+                upsert(tx, c, now);
             }
         });
     }
@@ -235,6 +203,27 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
     @Override
     public void clearVariantKeys(CategoryId id) {
         ctx().deleteFrom(Db.VariantKeys.T).where(Db.VariantKeys.CATEGORY_ID.eq(id.value())).execute();
+    }
+
+    /** Inserts the category or overwrites every column of the stored one. */
+    private static void upsert(DSLContext tx, Category c, Instant now) {
+        String parent = c.parentId() == null ? null : c.parentId().value();
+        tx.insertInto(Db.Category.T)
+                .set(Db.Category.ID, c.id().value())
+                .set(Db.Category.PARENT_ID, parent)
+                .set(Db.Category.NAME, c.name())
+                .set(Db.Category.PATH, c.path())
+                .set(Db.Category.LEAF, c.leaf())
+                .set(Db.Category.RETIRED, c.retired())
+                .set(Db.Category.IMPORTED_AT, Sql.ts(now))
+                .onConflict(Db.Category.ID).doUpdate()
+                .set(Db.Category.PARENT_ID, parent)
+                .set(Db.Category.NAME, c.name())
+                .set(Db.Category.PATH, c.path())
+                .set(Db.Category.LEAF, c.leaf())
+                .set(Db.Category.RETIRED, c.retired())
+                .set(Db.Category.IMPORTED_AT, Sql.ts(now))
+                .execute();
     }
 
     private static Category toCategory(Record r) {
