@@ -3,13 +3,30 @@
 <head th:replace="~{admin/layout :: head(${data.externalId().value()})}"></head>
 <body>
 <header th:replace="~{admin/layout :: nav}"></header>
-<main>
+<main th:with="pid=${data.externalId().value()}">
     <div th:replace="~{admin/layout :: flash}"></div>
     <section class="card">
-        <h2 th:text="${data.externalId().value()} + ' · structured data v' + ${data.version()}"></h2>
-        <p>Category: <strong th:text="${data.categoryId() != null ? data.categoryId().value() : 'needs a category'}"></strong></p>
-        <form method="post" th:action="@{/admin/products/{id}/category(id=${data.externalId().value()})}">
+        <h2 th:text="${pid} + ' · structured data v' + ${data.version()}"></h2>
+        <nav class="versions">
+            <span class="muted" th:text="${dataVersions.size()} + (${dataVersions.size() == 1} ? ' version:' : ' versions:')"></span>
+            <a th:each="v : ${dataVersions}" th:href="@{/admin/products/{id}(id=${pid},sd=${v.version()})}"
+               th:classappend="${v.version() == data.version()} ? 'current'"
+               th:title="${v.createdAt()} + ' · ' + ${v.facts()} + ' facts · ' + ${v.warnings()} + ' warnings'
+                         + (${v.categoryId() != null} ? ' · category ' + ${v.categoryId().value()} : ' · no category')"
+               th:text="'v' + ${v.version()}"></a>
+        </nav>
+        <p class="notice" th:if="${data.version() != latestVersion}">
+            You are viewing an older version from <span th:text="${data.createdAt()}"></span>.
+            <a th:href="@{/admin/products/{id}(id=${pid})}" th:text="'Show the latest (v' + ${latestVersion} + ')'"></a>
+        </p>
+        <p>Category:
+            <a th:if="${data.categoryId() != null}" th:href="@{/admin/categories(id=${data.categoryId().value()})}"
+               th:text="${data.categoryId().value()}"></a>
+            <strong th:if="${data.categoryId() == null}">needs a category</strong>
+            <span class="muted" th:text="' · created ' + ${data.createdAt()}"></span></p>
+        <form method="post" th:action="@{/admin/products/{id}/category(id=${pid})}">
             <input name="categoryId" placeholder="leaf category id" required> <button>Set category</button>
+            <span class="muted">creates a new version from the latest</span>
         </form>
         <div class="error" th:unless="${data.warnings().isEmpty()}">
             <div th:each="w : ${data.warnings()}" th:text="${w}"></div>
@@ -32,7 +49,7 @@
                  + (${c.resolvedValue()} != null ? ' → ' + ${c.resolvedValue()} : '')"></li></ul>
     </section>
     <section class="card">
-        <h2>Images</h2>
+        <h2 th:text="'Images of v' + ${data.version()}">Images</h2>
         <table>
             <tr><th>Id</th><th>Role</th><th>Depicts</th><th>Source</th><th>Gallery URL</th></tr>
             <tr th:each="i : ${data.images()}">
@@ -41,29 +58,44 @@
                 <td th:text="${i.analysis() != null ? #strings.listJoin(i.analysis().depicts(), ', ') : ''}"></td>
                 <td><a th:each="u : ${i.sourceUrls()}" th:href="${u}" target="_blank">open</a></td>
                 <td>
-                    <form method="post" th:action="@{/admin/products/{id}/images/{img}/gallery-url(id=${data.externalId().value()},img=${i.id()})}">
+                    <form th:if="${data.version() == latestVersion}" method="post"
+                          th:action="@{/admin/products/{id}/images/{img}/gallery-url(id=${pid},img=${i.id()})}">
                         <input name="url" size="40" th:value="${gallery.get(i.id())}" placeholder="https://a.allegroimg.com/...">
                         <button>Save</button>
                     </form>
+                    <span th:unless="${data.version() == latestVersion}" th:text="${gallery.get(i.id())}"></span>
                 </td>
             </tr>
         </table>
     </section>
-    <section class="card" th:if="${description}">
-        <h2 th:text="'Description v' + ${description.description().version()} + ' · ' + ${description.description().title()}"></h2>
+    <section class="card" th:if="${description}" th:with="desc=${description.description()}">
+        <h2 th:text="'Description v' + ${desc.version()} + ' of ' + ${description.versionCount()} + ' · ' + ${desc.title()}"></h2>
+        <nav class="versions">
+            <span class="muted" th:text="${descriptionVersions.size()} + (${descriptionVersions.size() == 1} ? ' version:' : ' versions:')"></span>
+            <a th:each="v : ${descriptionVersions}" th:href="@{/admin/products/{id}(id=${pid},sd=${data.version()},d=${v.version()})}"
+               th:classappend="${v.version() == desc.version()} ? 'current'"
+               th:title="${v.createdAt()} + ' · from structured data v' + ${v.structuredDataVersion()} + ' · ' + ${v.promptLabel()}"
+               th:text="'v' + ${v.version()}"></a>
+        </nav>
         <p class="muted">
-            <span th:text="'Generated from structured data v' + ${description.description().structuredDataVersion()}
-                         + ' with ' + ${description.description().promptLabel()}"></span>
+            <span th:text="'Generated ' + ${desc.createdAt()} + ' from '"></span>
+            <a th:href="@{/admin/products/{id}(id=${pid},sd=${desc.structuredDataVersion()},d=${desc.version()})}"
+               th:text="'structured data v' + ${desc.structuredDataVersion()}"></a>
+            <span th:text="' with ' + ${desc.promptLabel()}"></span>
             <strong th:if="${description.stale()}"> · stale: newer structured data exists</strong>
-            <span th:if="${description.description().generation().fromTemplate()}"> · from a collection template</span>
+            <span th:if="${desc.templateId() != null}"> ·
+                <a th:href="@{/admin/templates/{t}(t=${desc.templateId()})}"
+                   th:text="${desc.generation().fromTemplate()} ? 'from a collection template' : 'created a collection template'"></a></span>
+            · <a th:href="@{/api/v1/products/{id}/description/versions/{v}(id=${pid},v=${desc.version()})}">JSON</a>
+            · <a th:href="@{/api/v1/products/{id}/description/versions/{v}(id=${pid},v=${desc.version()},format=allegro)}">Allegro</a>
         </p>
-        <div class="error" th:unless="${description.description().warnings().isEmpty()}">
-            <div th:each="w : ${description.description().warnings()}" th:text="${w}"></div>
+        <div class="error" th:unless="${desc.warnings().isEmpty()}">
+            <div th:each="w : ${desc.warnings()}" th:text="${w}"></div>
         </div>
         <div class="preview" th:utext="${preview}"></div>
         <h3>GPSR</h3>
-        <pre th:text="${description.description().gpsr().safetyInformationPl()}" style="white-space:pre-wrap"></pre>
-        <p class="muted" th:text="'Status: ' + ${description.description().gpsr().verificationStatus()}"></p>
+        <pre th:text="${desc.gpsr().safetyInformationPl()}" style="white-space:pre-wrap"></pre>
+        <p class="muted" th:text="'Status: ' + ${desc.gpsr().verificationStatus()}"></p>
     </section>
     <section class="card" th:unless="${description}">
         <p class="muted">No description yet. Generate one with <code>PUT /api/v1/products/{id}/description</code>.</p>

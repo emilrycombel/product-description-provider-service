@@ -131,6 +131,45 @@ final class ApiExamples {
             {"endpoint": "lmstudio", "remoteModelId": "qwen2.5-vl-7b-instruct", "temperature": 0.2,
              "capabilities": ["VISION", "JSON_SCHEMA"]}""";
 
+    static final String STRUCTURED_VERSIONS = """
+            {
+              "externalId": "GLASS-IP16-BLACK",
+              "count": 2,
+              "versions": [
+                {"version": 2, "createdAt": "2026-12-01T10:15:00Z", "categoryId": "10532", "facts": 14,
+                 "conflicts": 0, "warnings": 0,
+                 "_links": {"self": {"href": "/api/v1/products/GLASS-IP16-BLACK/structured-data/versions/2"}}},
+                {"version": 1, "createdAt": "2026-12-01T10:02:11Z", "categoryId": null, "facts": 14,
+                 "conflicts": 1, "warnings": 1,
+                 "_links": {"self": {"href": "/api/v1/products/GLASS-IP16-BLACK/structured-data/versions/1"}}}
+              ]
+            }
+            """;
+
+    static final String DESCRIPTION_VERSIONS = """
+            {
+              "externalId": "GLASS-IP16-BLACK",
+              "count": 1,
+              "versions": [
+                {"version": 1, "createdAt": "2026-12-01T10:20:42Z",
+                 "title": "Szkło hartowane 9H do iPhone 16 czarne", "language": "pl-PL",
+                 "structuredDataVersion": 2, "promptVersion": "default-description@1", "templateId": null,
+                 "_links": {
+                   "self": {"href": "/api/v1/products/GLASS-IP16-BLACK/description/versions/1"},
+                   "describedby": {"href": "/api/v1/products/GLASS-IP16-BLACK/structured-data/versions/2"}}}
+              ]
+            }
+            """;
+
+    static final String STAGE_DEFAULTS = """
+            {"EXTRACTION": "qwen36", "VISION": "gpt61terra", "CATEGORY": null, "DESCRIPTION": "gpt62sol",
+             "POLISH": "bielik"}
+            """;
+
+    static final String CATEGORY_CREATE = """
+            {"id": "330001", "parentId": "10532", "name": "Szkła na aparat", "leaf": true}
+            """;
+
     private ApiExamples() {
     }
 }

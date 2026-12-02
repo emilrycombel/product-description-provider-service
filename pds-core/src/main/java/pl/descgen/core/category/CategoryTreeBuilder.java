@@ -16,7 +16,7 @@ import pl.descgen.core.common.InvalidInputException;
  */
 public final class CategoryTreeBuilder {
 
-    static final String PATH_SEPARATOR = " > ";
+    public static final String PATH_SEPARATOR = " > ";
 
     /**
      * Result of building the tree.

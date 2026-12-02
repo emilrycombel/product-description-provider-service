@@ -27,7 +27,7 @@
         <table>
             <tr><th>Title template</th><th>Category</th><th>Placeholders</th><th>Version</th><th>Retired</th></tr>
             <tr th:each="t : ${templates}">
-                <td th:text="${t.titleTemplate()}"></td>
+                <td><a th:href="@{/admin/templates/{id}(id=${t.id()})}" th:text="${t.titleTemplate()}"></a></td>
                 <td th:text="${t.categoryId().value()}"></td>
                 <td th:text="${#strings.setJoin(t.placeholderKeys(), ', ')}"></td>
                 <td th:text="${t.version()}"></td>

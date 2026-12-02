@@ -72,15 +72,16 @@
     <section class="card">
         <h2>Stage defaults</h2>
         <p class="muted">VISION and CATEGORY fall back to EXTRACTION when unset.</p>
-        <form method="post" action="/admin/llm/defaults" th:each="s : ${stages}">
-            <input type="hidden" name="stage" th:value="${s}">
-            <strong th:text="${s}" style="display:inline-block;width:8em"></strong>
-            <select name="model">
-                <option value="">— none —</option>
-                <option th:each="m : ${models}" th:value="${m.name()}" th:text="${m.name()}"
-                        th:selected="${defaults.get(s) == m.name()}"></option>
-            </select>
-            <button>Set</button>
+        <form method="post" action="/admin/llm/defaults">
+            <div th:each="s : ${stages}" class="stage">
+                <label th:for="'stage-' + ${s}" th:text="${s}"></label>
+                <select th:id="'stage-' + ${s}" th:name="${s}">
+                    <option value="">— none —</option>
+                    <option th:each="m : ${models}" th:value="${m.name()}" th:text="${m.name()}"
+                            th:selected="${defaults.get(s) == m.name()}"></option>
+                </select>
+            </div>
+            <button>Save all defaults</button>
         </form>
     </section>
 </main>

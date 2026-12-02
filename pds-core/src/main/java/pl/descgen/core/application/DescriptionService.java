@@ -1,9 +1,11 @@
 package pl.descgen.core.application;
 
+import java.util.List;
 import java.util.Optional;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.common.NotFoundException;
 import pl.descgen.core.description.Description;
+import pl.descgen.core.description.DescriptionSummary;
 import pl.descgen.core.job.JobRequest;
 import pl.descgen.core.job.JobTicket;
 import pl.descgen.core.job.JobType;
@@ -61,6 +63,14 @@ public final class DescriptionService implements DescriptionUseCases {
         return view(description);
     }
 
+    @Override
+    public List<DescriptionSummary> versions(ExternalId externalId) {
+        if (structured.findLatest(externalId).isEmpty()) {
+            throw new NotFoundException("structured data of product", externalId.value());
+        }
+        return descriptions.versions(externalId);
+    }
+
     private DescriptionView view(Description description) {
         StructuredData latest = structured.findLatest(description.externalId())
                 .orElseThrow(() -> new IllegalStateException("description without structured data"));
@@ -68,6 +78,7 @@ public final class DescriptionService implements DescriptionUseCases {
         StructuredData described = structured.findVersion(description.externalId(),
                 description.structuredDataVersion()).orElse(latest);
         return new DescriptionView(description, stale, latest.version(),
-                GalleryUrls.forVersion(described, latest, galleries.findAll(description.externalId())));
+                GalleryUrls.forVersion(described, latest, galleries.findAll(description.externalId())),
+                descriptions.nextVersion(description.externalId()) - 1);
     }
 }

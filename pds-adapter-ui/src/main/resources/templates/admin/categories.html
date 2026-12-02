@@ -6,39 +6,107 @@
 <main>
     <div th:replace="~{admin/layout :: flash}"></div>
     <section class="card">
+        <form method="get" action="/admin/categories" class="toolbar">
+            <input name="q" size="40" placeholder="search by name or id" th:value="${q}">
+            <button>Search</button>
+            <a href="/admin/categories">All root categories</a>
+            <a href="/api/v1/categories:export" class="right">Download the tree (import format)</a>
+        </form>
+        <div th:if="${q}">
+            <h3 th:text="${results.size()} + ' result(s) for “' + ${q} + '”'"></h3>
+            <table th:unless="${results.isEmpty()}">
+                <tr><th>Id</th><th>Path</th><th></th></tr>
+                <tr th:each="c : ${results}" th:classappend="${c.retired()} ? 'retired'">
+                    <td><a th:href="@{/admin/categories(id=${c.id().value()})}" th:text="${c.id().value()}"></a></td>
+                    <td th:text="${c.path()}"></td>
+                    <td><span class="pill" th:if="${c.leaf()}">leaf</span>
+                        <span class="pill warn" th:if="${c.retired()}">retired</span></td>
+                </tr>
+            </table>
+        </div>
+    </section>
+
+    <section class="card">
+        <nav class="crumbs">
+            <a href="/admin/categories">All</a>
+            <span th:each="a : ${ancestors}"> › <a th:href="@{/admin/categories(id=${a.id().value()})}"
+                                                  th:text="${a.name()}"></a></span>
+        </nav>
+        <div th:if="${category}">
+            <h2>
+                <span th:text="${category.name()}"></span>
+                <span class="muted" th:text="'#' + ${category.id().value()}"></span>
+                <span class="pill" th:if="${category.leaf()}">leaf</span>
+                <span class="pill warn" th:if="${category.retired()}">retired</span>
+            </h2>
+            <form method="post" th:action="@{/admin/categories/{id}/edit(id=${category.id().value()})}" class="toolbar">
+                <input name="name" size="40" required th:value="${category.name()}">
+                <label><input type="checkbox" name="leaf" value="true" th:checked="${category.leaf()}"> leaf (offers can use it)</label>
+                <button>Save</button>
+            </form>
+            <form method="post" class="inline" th:if="${!category.retired()}"
+                  th:action="@{/admin/categories/{id}/retire(id=${category.id().value()})}">
+                <button>Retire with everything below</button>
+            </form>
+            <form method="post" class="inline" th:if="${category.retired()}"
+                  th:action="@{/admin/categories/{id}/restore(id=${category.id().value()})}">
+                <button>Restore</button>
+            </form>
+        </div>
+
+        <h3 th:text="${category} ? 'Subcategories' : 'Root categories'"></h3>
+        <p class="muted" th:if="${children.isEmpty()}">None.</p>
+        <table th:unless="${children.isEmpty()}">
+            <tr><th>Name</th><th>Id</th><th>Subcategories</th><th></th></tr>
+            <tr th:each="n : ${children}" th:with="c=${n.category()}" th:classappend="${c.retired()} ? 'retired'">
+                <td><a th:href="@{/admin/categories(id=${c.id().value()})}" th:text="${c.name()}"></a></td>
+                <td class="muted" th:text="${c.id().value()}"></td>
+                <td th:text="${n.children() > 0} ? ${n.children()} : ''"></td>
+                <td><span class="pill" th:if="${c.leaf()}">leaf</span>
+                    <span class="pill warn" th:if="${c.retired()}">retired</span></td>
+            </tr>
+        </table>
+
+        <h3 th:text="${category} ? 'Add a subcategory' : 'Add a root category'"></h3>
+        <form method="post" action="/admin/categories/add" class="toolbar">
+            <input type="hidden" name="parent" th:if="${category}" th:value="${category.id().value()}">
+            <input name="id" size="12" placeholder="Allegro id" required>
+            <input name="name" size="40" placeholder="name" required>
+            <label><input type="checkbox" name="leaf" value="true" checked> leaf</label>
+            <button>Add</button>
+        </form>
+        <p class="muted">Edits here last until the next import, which makes the tree match the dump again.
+            Download the tree and import that file later to keep them.</p>
+    </section>
+
+    <section class="card" th:if="${category}">
+        <h2>Description settings</h2>
+        <p>Effective description prompt: <strong th:text="${effective.version().label()}"></strong>
+            <span class="muted" th:if="${effective.inheritedFrom()}"
+                  th:text="'(inherited from ' + ${effective.inheritedFrom().value()} + ')'"></span>
+            <span class="muted" th:if="${effective.isDefault()}">(default)</span></p>
+        <form method="post" th:action="@{/admin/categories/{id}/prompt(id=${category.id().value()})}">
+            <select name="prompt">
+                <option value="">— inherit —</option>
+                <option th:each="p : ${prompts}" th:value="${p.name()}" th:text="${p.name()}"></option>
+            </select>
+            <button>Assign to this category</button>
+        </form>
+        <p>Variant keys (effective): <code th:text="${#strings.setJoin(variantKeys.effective(), ', ')}"></code></p>
+        <form method="post" th:action="@{/admin/categories/{id}/variant-keys(id=${category.id().value()})}">
+            <input name="keys" size="60" placeholder="empty = inherit"
+                   th:value="${#strings.setJoin(variantKeys.own(), ', ')}">
+            <button>Save own variant keys</button>
+        </form>
+    </section>
+
+    <section class="card">
         <h2>Import the Allegro category dump</h2>
-        <p class="muted">JSON array, {"categories": [...]}, or one object per line, each with id, name, parent.id, leaf.</p>
+        <p class="muted">JSON array, {"categories": [...]}, or one object per line, each with id, name, parent.id, leaf.
+            Categories missing from the dump are retired.</p>
         <form method="post" action="/admin/categories/import" enctype="multipart/form-data">
             <input type="file" name="file" required> <button>Import</button>
         </form>
-    </section>
-    <section class="card">
-        <h2>Category settings</h2>
-        <form method="get" action="/admin/categories">
-            <input name="id" placeholder="category id" th:value="${category != null ? category.id().value() : ''}">
-            <button>Open</button>
-        </form>
-        <div th:if="${category}">
-            <h3 th:text="${category.path()}"></h3>
-            <p class="muted" th:text="'leaf: ' + ${category.leaf()} + ' · retired: ' + ${category.retired()}"></p>
-            <p>Effective description prompt: <strong th:text="${effective.version().label()}"></strong>
-                <span class="muted" th:if="${effective.inheritedFrom()}"
-                      th:text="'(inherited from ' + ${effective.inheritedFrom().value()} + ')'"></span>
-                <span class="muted" th:if="${effective.isDefault()}">(default)</span></p>
-            <form method="post" th:action="@{/admin/categories/{id}/prompt(id=${category.id().value()})}">
-                <select name="prompt">
-                    <option value="">— inherit —</option>
-                    <option th:each="p : ${prompts}" th:value="${p.name()}" th:text="${p.name()}"></option>
-                </select>
-                <button>Assign to this category</button>
-            </form>
-            <p>Variant keys (effective): <code th:text="${#strings.setJoin(variantKeys.effective(), ', ')}"></code></p>
-            <form method="post" th:action="@{/admin/categories/{id}/variant-keys(id=${category.id().value()})}">
-                <input name="keys" size="60" placeholder="empty = inherit"
-                       th:value="${#strings.setJoin(variantKeys.own(), ', ')}">
-                <button>Save own variant keys</button>
-            </form>
-        </div>
     </section>
 </main>
 </body>

@@ -1,9 +1,11 @@
 package pl.descgen.core.port.out;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.product.StructuredData;
+import pl.descgen.core.product.StructuredDataSummary;
 
 /** Immutable structured-data versions. */
 public interface StructuredDataRepository {
@@ -23,4 +25,7 @@ public interface StructuredDataRepository {
     Optional<StructuredData> findVersion(ExternalId externalId, int version);
 
     Optional<StructuredData> findById(UUID id);
+
+    /** Every version of the product, newest first; empty if it has none. */
+    List<StructuredDataSummary> versions(ExternalId externalId);
 }

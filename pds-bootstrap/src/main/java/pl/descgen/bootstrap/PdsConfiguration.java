@@ -220,8 +220,8 @@ public class PdsConfiguration {
 
     @Bean
     CategoryAdminService categoryAdminService(JooqCatalogRepositories catalog, LocalFileStaging staging,
-            JobSubmitter submitter, VariantKeyResolver variantKeys) {
-        return new CategoryAdminService(catalog, staging, submitter, variantKeys);
+            JobSubmitter submitter, VariantKeyResolver variantKeys, Clock clock) {
+        return new CategoryAdminService(catalog, staging, submitter, variantKeys, clock);
     }
 
     @Bean

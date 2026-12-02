@@ -2,6 +2,7 @@ package pl.descgen.core.port.in;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmModel;
 import pl.descgen.core.llm.LlmStage;
@@ -36,4 +37,12 @@ public interface LlmAdministration {
     void setStageDefault(LlmStage stage, String modelName);
 
     void clearStageDefault(LlmStage stage);
+
+    /**
+     * Sets or clears several stage defaults together. Every model is checked before any default
+     * changes, so one bad choice changes nothing. Stages not in the map keep their default.
+     *
+     * @param changes stage to model name, or empty to clear it
+     */
+    void setStageDefaults(Map<LlmStage, Optional<String>> changes);
 }

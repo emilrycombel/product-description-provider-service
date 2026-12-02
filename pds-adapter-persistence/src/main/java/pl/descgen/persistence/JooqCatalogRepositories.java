@@ -16,6 +16,7 @@ import org.jooq.impl.DSL;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.category.CategoryNode;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.port.out.CategoryMemory;
@@ -117,6 +118,66 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
     @Override
     public long count() {
         return dsl.fetchCount(Db.Category.T);
+    }
+
+    @Override
+    public List<CategoryNode> children(@Nullable CategoryId parent) {
+        var child = Db.Category.T.as("child");
+        var childParent = DSL.field(DSL.name("child", "parent_id"), String.class);
+        var count = DSL.field(DSL.selectCount().from(child).where(childParent.eq(Db.Category.ID)));
+        return dsl.select(Db.Category.ID, Db.Category.PARENT_ID, Db.Category.NAME, Db.Category.PATH,
+                        Db.Category.LEAF, Db.Category.RETIRED, count.as("children"))
+                .from(Db.Category.T)
+                .where(parent == null ? Db.Category.PARENT_ID.isNull() : Db.Category.PARENT_ID.eq(parent.value()))
+                .orderBy(Db.Category.NAME, Db.Category.ID)
+                .fetch(r -> new CategoryNode(toCategory(r), r.get("children", Integer.class)));
+    }
+
+    @Override
+    public List<Category> descendants(CategoryId id) {
+        var tree = DSL.name("tree");
+        var treeId = DSL.field(DSL.name("tree", "id"), String.class);
+        var below = DSL.withRecursive(tree.fields("id").as(
+                        DSL.select(Db.Category.ID).from(Db.Category.T).where(Db.Category.PARENT_ID.eq(id.value()))
+                                .unionAll(DSL.select(Db.Category.ID).from(Db.Category.T)
+                                        .join(DSL.table(tree)).on(Db.Category.PARENT_ID.eq(treeId)))))
+                .select(treeId).from(DSL.table(tree));
+        return dsl.select().from(Db.Category.T).where(Db.Category.ID.in(below))
+                .orderBy(Db.Category.PATH)
+                .fetch(JooqCatalogRepositories::toCategory);
+    }
+
+
+    @Override
+    public List<Category> all() {
+        return dsl.select().from(Db.Category.T).orderBy(Db.Category.PATH)
+                .fetch(JooqCatalogRepositories::toCategory);
+    }
+
+    @Override
+    public void saveAll(List<Category> categories, Instant now) {
+        dsl.transaction(cfg -> {
+            DSLContext tx = DSL.using(cfg);
+            for (Category c : categories) {
+                String parent = c.parentId() == null ? null : c.parentId().value();
+                tx.insertInto(Db.Category.T)
+                        .set(Db.Category.ID, c.id().value())
+                        .set(Db.Category.PARENT_ID, parent)
+                        .set(Db.Category.NAME, c.name())
+                        .set(Db.Category.PATH, c.path())
+                        .set(Db.Category.LEAF, c.leaf())
+                        .set(Db.Category.RETIRED, c.retired())
+                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
+                        .onConflict(Db.Category.ID).doUpdate()
+                        .set(Db.Category.PARENT_ID, parent)
+                        .set(Db.Category.NAME, c.name())
+                        .set(Db.Category.PATH, c.path())
+                        .set(Db.Category.LEAF, c.leaf())
+                        .set(Db.Category.RETIRED, c.retired())
+                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
+                        .execute();
+            }
+        });
     }
 
     @Override

@@ -23,6 +23,7 @@ import pl.descgen.core.product.Fact;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.SourceBundle;
 import pl.descgen.core.product.StructuredData;
+import pl.descgen.core.product.StructuredDataSummary;
 import tools.jackson.core.type.TypeReference;
 
 /** Products, source bundles, structured data and gallery URLs. */
@@ -116,6 +117,22 @@ public final class JooqProductRepositories
         return dsl.select().from(Db.Structured.T)
                 .where(Db.Structured.EXTERNAL_ID.eq(externalId.value()).and(Db.Structured.VERSION.eq(version)))
                 .fetchOptional(this::toStructuredData);
+    }
+
+    @Override
+    public List<StructuredDataSummary> versions(ExternalId externalId) {
+        var facts = DSL.field("jsonb_array_length({0})", Integer.class, Db.Structured.FACTS);
+        var conflicts = DSL.field("jsonb_array_length({0})", Integer.class, Db.Structured.CONFLICTS);
+        var warnings = DSL.field("jsonb_array_length({0})", Integer.class, Db.Structured.WARNINGS);
+        return dsl.select(Db.Structured.VERSION, Db.Structured.CREATED_AT, Db.Structured.CATEGORY_ID, facts,
+                        conflicts, warnings)
+                .from(Db.Structured.T).where(Db.Structured.EXTERNAL_ID.eq(externalId.value()))
+                .orderBy(Db.Structured.VERSION.desc())
+                .fetch(r -> {
+                    String category = r.value3();
+                    return new StructuredDataSummary(r.value1(), Sql.instant(r.value2()),
+                            category == null ? null : CategoryId.of(category), r.value4(), r.value5(), r.value6());
+                });
     }
 
     @Override

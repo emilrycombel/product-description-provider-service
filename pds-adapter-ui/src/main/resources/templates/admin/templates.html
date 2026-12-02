@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Templates')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="card">
+        <h2>Collection templates</h2>
+        <p class="muted">A template is made from the first description of a collection (products that differ only in
+            their variant keys) and reused for its siblings, with each product's values filled in.</p>
+        <p class="muted" th:if="${templates.isEmpty()}">No templates yet.</p>
+        <table th:unless="${templates.isEmpty()}">
+            <tr><th>Title template</th><th>Category</th><th>Placeholders</th><th>Version</th><th>Created</th><th></th></tr>
+            <tr th:each="t : ${templates}" th:classappend="${t.retired()} ? 'retired'">
+                <td><a th:href="@{/admin/templates/{id}(id=${t.id()})}" th:text="${t.titleTemplate()}"></a></td>
+                <td><a th:href="@{/admin/categories(id=${t.categoryId().value()})}" th:text="${t.categoryId().value()}"></a></td>
+                <td th:text="${#strings.setJoin(t.placeholderKeys(), ', ')}"></td>
+                <td th:text="${t.version()}"></td>
+                <td class="muted" th:text="${t.createdAt()}"></td>
+                <td><span class="pill warn" th:if="${t.retired()}">retired</span></td>
+            </tr>
+        </table>
+        <nav class="crumbs">
+            <a th:if="${page > 0}" th:href="@{/admin/templates(page=${page - 1})}">← Newer</a>
+            <a th:if="${hasNext}" th:href="@{/admin/templates(page=${page + 1})}">Older →</a>
+        </nav>
+    </section>
+</main>
+</body>
+</html>

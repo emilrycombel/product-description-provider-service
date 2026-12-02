@@ -99,6 +99,23 @@ public class ProductController {
 
     @Operation(
             tags = OpenApiDocumentation.TAG_STRUCTURED,
+            summary = "Structured-data version history",
+            description = "Every version, newest first, with counts instead of the facts. The newest version's "
+                    + "number equals the count.")
+    @ApiResponses(
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "OK",
+                    content = @Content(
+                            mediaType = "application/json",
+                            examples = @ExampleObject(value = ApiExamples.STRUCTURED_VERSIONS))))
+    @GetMapping("/structured-data/versions")
+    public Map<String, @Nullable Object> structuredDataVersions(@PathVariable String externalId) {
+        return Responses.structuredVersions(externalId, structured.versions(ExternalId.of(externalId)));
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_STRUCTURED,
             summary = "One structured-data version",
             description = "A specific, immutable version. Gallery URLs are matched to this version's images "
                     + "by content.")
@@ -212,8 +229,25 @@ public class ProductController {
 
     @Operation(
             tags = OpenApiDocumentation.TAG_DESCRIPTIONS,
+            summary = "Description version history",
+            description = "Every generated version, newest first, without the sections; `count` is the number of "
+                    + "versions. Empty while no description was generated.")
+    @ApiResponses(
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "OK",
+                    content = @Content(
+                            mediaType = "application/json",
+                            examples = @ExampleObject(value = ApiExamples.DESCRIPTION_VERSIONS))))
+    @GetMapping("/description/versions")
+    public Map<String, @Nullable Object> descriptionVersions(@PathVariable String externalId) {
+        return Responses.descriptionVersions(externalId, descriptions.versions(ExternalId.of(externalId)));
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_DESCRIPTIONS,
             summary = "One description version",
-            description = "Same formats as the latest description.")
+            description = "Same formats as the latest description: `format=hal` (default), `allegro` or `html`.")
     @GetMapping("/description/versions/{version}")
     public ResponseEntity<?> descriptionVersion(@PathVariable String externalId, @PathVariable int version,
             @RequestParam(name = "format", defaultValue = "hal") String format) {

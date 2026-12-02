@@ -4,8 +4,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.category.CategoryNode;
 
 /** The imported Allegro category tree and per-category settings. */
 public interface CategoryRepository {
@@ -32,6 +34,18 @@ public interface CategoryRepository {
     ImportStats replaceAll(List<Category> categories, Instant now);
 
     long count();
+
+    /** Direct children with their own child counts, by name; roots when {@code parent} is null. */
+    List<CategoryNode> children(@Nullable CategoryId parent);
+
+    /** All descendants, without the category itself. */
+    List<Category> descendants(CategoryId id);
+
+    /** Every category, retired ones included, by path. */
+    List<Category> all();
+
+    /** Inserts or updates these categories as given, in one transaction; others are untouched. */
+    void saveAll(List<Category> categories, Instant now);
 
     Optional<Set<String>> findVariantKeys(CategoryId id);
 

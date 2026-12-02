@@ -206,9 +206,9 @@ class ProductDescriptionFlowIT {
                 + "\"maxConcurrency\":2}");
         json("PUT", "/api/v1/llm-models/qwen", "{\"endpoint\":\"wm\",\"remoteModelId\":\"qwen\","
                 + "\"capabilities\":[\"VISION\",\"JSON_SCHEMA\"]}");
-        for (String stage : List.of("EXTRACTION", "DESCRIPTION", "POLISH")) {
-            json("PUT", "/api/v1/llm-defaults/" + stage, "{\"model\":\"qwen\"}");
-        }
+        JsonNode defaults = json("PUT", "/api/v1/llm-defaults",
+                "{\"EXTRACTION\":\"qwen\",\"DESCRIPTION\":\"qwen\",\"POLISH\":\"qwen\"}");
+        assertThat(defaults.get("POLISH").asString()).isEqualTo("qwen");
         awaitJob(json("POST", "/api/v1/categories:import", """
                 [{"id":"1","name":"Elektronika","parent":null,"leaf":false},
                  {"id":"2","name":"Telefony i Akcesoria","parent":{"id":"1"},"leaf":false},
@@ -259,5 +259,36 @@ class ProductDescriptionFlowIT {
 
         assertThat(send("GET", "/admin/products/GLASS-IP16", null, null).body()).contains("Szkło hartowane");
         assertThat(send("GET", "/actuator/health", null, null).statusCode()).isEqualTo(200);
+
+        JsonNode descriptionVersions = json("GET", "/api/v1/products/GLASS-IP16/description/versions", null);
+        int count = descriptionVersions.get("count").asInt();
+        assertThat(count).isPositive().isEqualTo(json("GET", "/api/v1/products/GLASS-IP16/description", null)
+                .get("versionCount").asInt());
+        assertThat(json("GET", "/api/v1/products/GLASS-IP16/structured-data/versions", null).get("count").asInt())
+                .isPositive();
+
+        HttpResponse<String> added = send("POST", "/admin/categories/add", "parent=2&id=5&name=%C5%81adowarki&leaf=true",
+                "application/x-www-form-urlencoded");
+        assertThat(added.statusCode()).isEqualTo(302);
+        assertThat(json("GET", "/api/v1/categories?q=%C5%82adowarki", null).get(0).get("path").asString())
+                .isEqualTo("Elektronika > Telefony i Akcesoria > Ładowarki");
+        assertThat(send("POST", "/admin/categories/2/edit", "name=Telefony", "application/x-www-form-urlencoded")
+                .statusCode()).isEqualTo(302);
+        assertThat(json("GET", "/api/v1/categories/5", null).get("path").asString())
+                .isEqualTo("Elektronika > Telefony > Ładowarki");
+
+        // every admin page renders against the real templates and database
+        String template = sibling.get("_links").get("template").get("href").asString()
+                .replace("/api/v1/templates/", "/admin/templates/");
+        for (String page : List.of("/admin", "/admin/llm", "/admin/prompts", "/admin/categories",
+                "/admin/categories?id=2", "/admin/categories?id=5&q=szk%C5%82a", "/admin/templates", template,
+                "/admin/products/GLASS-IP16?sd=1&d=1", "/admin/products/GLASS-IP16-SIBLING", "/admin/jobs")) {
+            HttpResponse<String> response = send("GET", page, null, null);
+            assertThat(response.statusCode()).as(page).isEqualTo(200);
+            assertThat(response.body()).as(page).contains("</html>").doesNotContain("NOT_FOUND:", "INVALID_INPUT:");
+        }
+        assertThat(send("GET", "/admin/products/GLASS-IP16", null, null).body())
+                .contains("Description v" + count + " of " + count);
+        assertThat(send("GET", "/admin/llm", null, null).body()).contains("Save all defaults");
     }
 }

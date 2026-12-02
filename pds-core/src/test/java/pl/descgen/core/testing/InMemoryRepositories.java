@@ -9,14 +9,18 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.category.CategoryNode;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.description.Description;
+import pl.descgen.core.description.DescriptionSummary;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmModel;
 import pl.descgen.core.llm.LlmStage;
@@ -34,6 +38,7 @@ import pl.descgen.core.port.out.StructuredDataRepository;
 import pl.descgen.core.port.out.TemplateRepository;
 import pl.descgen.core.product.SourceBundle;
 import pl.descgen.core.product.StructuredData;
+import pl.descgen.core.product.StructuredDataSummary;
 import pl.descgen.core.prompt.Prompt;
 import pl.descgen.core.prompt.PromptVersion;
 import pl.descgen.core.template.CollectionTemplate;
@@ -109,6 +114,13 @@ public final class InMemoryRepositories {
         public Optional<StructuredData> findById(UUID id) {
             return all.stream().filter(d -> d.id().equals(id)).findFirst();
         }
+
+        @Override
+        public List<StructuredDataSummary> versions(ExternalId externalId) {
+            return all.stream().filter(d -> d.externalId().equals(externalId))
+                    .sorted(Comparator.comparingInt(StructuredData::version).reversed())
+                    .map(StructuredDataSummary::of).toList();
+        }
     }
 
     /** Description versions. */
@@ -138,6 +150,13 @@ public final class InMemoryRepositories {
         @Override
         public Optional<Description> findVersion(ExternalId externalId, int version) {
             return all.stream().filter(d -> d.externalId().equals(externalId) && d.version() == version).findFirst();
+        }
+
+        @Override
+        public List<DescriptionSummary> versions(ExternalId externalId) {
+            return all.stream().filter(d -> d.externalId().equals(externalId))
+                    .sorted(Comparator.comparingInt(Description::version).reversed())
+                    .map(DescriptionSummary::of).toList();
         }
     }
 
@@ -296,6 +315,36 @@ public final class InMemoryRepositories {
         @Override
         public List<Category> assignableLeaves() {
             return byId.values().stream().filter(Category::assignable).toList();
+        }
+
+        @Override
+        public List<CategoryNode> children(@Nullable CategoryId parent) {
+            return byId.values().stream().filter(c -> Objects.equals(c.parentId(), parent))
+                    .sorted(Comparator.comparing(Category::name))
+                    .map(c -> new CategoryNode(c, (int) byId.values().stream()
+                            .filter(x -> c.id().equals(x.parentId())).count()))
+                    .toList();
+        }
+
+        @Override
+        public List<Category> descendants(CategoryId id) {
+            List<Category> out = new ArrayList<>();
+            for (CategoryNode child : children(id)) {
+                out.add(child.category());
+                out.addAll(descendants(child.category().id()));
+            }
+            return out;
+        }
+
+
+        @Override
+        public List<Category> all() {
+            return byId.values().stream().sorted(Comparator.comparing(Category::path)).toList();
+        }
+
+        @Override
+        public void saveAll(List<Category> categories, Instant now) {
+            categories.forEach(this::add);
         }
 
         @Override

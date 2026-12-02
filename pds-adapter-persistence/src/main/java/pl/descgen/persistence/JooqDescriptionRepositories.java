@@ -13,6 +13,7 @@ import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.description.Description;
 import pl.descgen.core.description.DescriptionSection;
+import pl.descgen.core.description.DescriptionSummary;
 import pl.descgen.core.description.GenerationInfo;
 import pl.descgen.core.description.Gpsr;
 import pl.descgen.core.port.out.DescriptionRepository;
@@ -79,6 +80,17 @@ public final class JooqDescriptionRepositories implements DescriptionRepository,
         return dsl.select().from(Db.Description.T)
                 .where(Db.Description.EXTERNAL_ID.eq(externalId.value()).and(Db.Description.VERSION.eq(version)))
                 .fetchOptional(this::toDescription);
+    }
+
+    @Override
+    public List<DescriptionSummary> versions(ExternalId externalId) {
+        return dsl.select(Db.Description.VERSION, Db.Description.CREATED_AT, Db.Description.TITLE,
+                        Db.Description.LANGUAGE, Db.Description.STRUCTURED_DATA_VERSION, Db.Description.PROMPT_LABEL,
+                        Db.Description.TEMPLATE_ID)
+                .from(Db.Description.T).where(Db.Description.EXTERNAL_ID.eq(externalId.value()))
+                .orderBy(Db.Description.VERSION.desc())
+                .fetch(r -> new DescriptionSummary(r.value1(), Sql.instant(r.value2()), r.value3(), r.value4(),
+                        r.value5(), r.value6(), r.value7()));
     }
 
     private Description toDescription(Record r) {
