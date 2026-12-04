@@ -221,20 +221,21 @@ public final class LlmAdminService implements LlmAdministration {
         planEndpoints(file, plan);
         planModels(file, plan);
         planDefaults(file, plan);
-        plan.endpoints.forEach(endpoints::save);
-        plan.models.values().forEach(models::save);
-        plan.defaults.forEach(defaults::set);
-        return new LlmImportReport(plan.endpoints.stream().map(LlmEndpoint::name).toList(),
-                List.copyOf(plan.models.keySet()), plan.defaults, plan.kept, plan.secrets);
+        plan.endpoints().forEach(endpoints::save);
+        plan.models().values().forEach(models::save);
+        plan.defaults().forEach(defaults::set);
+        return new LlmImportReport(plan.endpoints().stream().map(LlmEndpoint::name).toList(),
+                List.copyOf(plan.models().keySet()), plan.defaults(), plan.kept(), plan.secrets());
     }
 
     /** What an import will write, collected before anything is written. */
-    private static final class ImportPlan {
-        final List<LlmEndpoint> endpoints = new ArrayList<>();
-        final Map<String, LlmModel> models = new LinkedHashMap<>();
-        final Map<LlmStage, String> defaults = new EnumMap<>(LlmStage.class);
-        final List<String> kept = new ArrayList<>();
-        final List<String> secrets = new ArrayList<>();
+    private record ImportPlan(List<LlmEndpoint> endpoints, Map<String, LlmModel> models,
+            Map<LlmStage, String> defaults, List<String> kept, List<String> secrets) {
+
+        ImportPlan() {
+            this(new ArrayList<>(), new LinkedHashMap<>(), new EnumMap<>(LlmStage.class), new ArrayList<>(),
+                    new ArrayList<>());
+        }
     }
 
     private void planEndpoints(LlmConfiguration file, ImportPlan plan) {
@@ -244,15 +245,15 @@ public final class LlmAdminService implements LlmAdministration {
                 throw new InvalidInputException("endpoint '" + e.name() + "' appears twice in the file");
             }
             if (endpoints.find(e.name()).isPresent()) {
-                plan.kept.add("endpoint " + e.name());
+                plan.kept().add("endpoint " + e.name());
                 continue;
             }
             if (e.provider().apiKeyRequired() && e.apiKey() == null) {
                 throw new InvalidInputException("API_KEY_REQUIRED", "endpoint '" + e.name() + "' (" + e.provider()
                         + ") needs an API key: exports leave keys out, so add \"apiKey\" to it in the file");
             }
-            plan.endpoints.add(keySafe(e.toEndpoint()));
-            e.missingSecrets().forEach(secret -> plan.secrets.add(e.name() + ": " + secret));
+            plan.endpoints().add(keySafe(e.toEndpoint()));
+            e.missingSecrets().forEach(secret -> plan.secrets().add(e.name() + ": " + secret));
         }
     }
 
@@ -263,16 +264,16 @@ public final class LlmAdminService implements LlmAdministration {
                 throw new InvalidInputException("model '" + m.name() + "' appears twice in the file");
             }
             if (models.find(m.name()).isPresent()) {
-                plan.kept.add("model " + m.name());
+                plan.kept().add("model " + m.name());
                 continue;
             }
             boolean endpointKnown = endpoints.find(m.endpointName()).isPresent()
-                    || plan.endpoints.stream().anyMatch(e -> e.name().equals(m.endpointName()));
+                    || plan.endpoints().stream().anyMatch(e -> e.name().equals(m.endpointName()));
             if (!endpointKnown) {
                 throw new InvalidInputException("UNKNOWN_ENDPOINT", "model '" + m.name() + "' uses endpoint '"
                         + m.endpointName() + "', which is neither here nor in the file");
             }
-            plan.models.put(m.name(), m.withVersion(1));
+            plan.models().put(m.name(), m.withVersion(1));
         }
     }
 
@@ -282,18 +283,18 @@ public final class LlmAdminService implements LlmAdministration {
             String here = current.get(stage);
             if (here != null) {
                 if (!here.equals(name)) {
-                    plan.kept.add("default " + stage + " (" + here + ")");
+                    plan.kept().add("default " + stage + " (" + here + ")");
                 }
                 return;
             }
-            LlmModel model = Optional.ofNullable(plan.models.get(name)).or(() -> models.find(name))
+            LlmModel model = Optional.ofNullable(plan.models().get(name)).or(() -> models.find(name))
                     .orElseThrow(() -> new InvalidInputException("UNKNOWN_MODEL", "the default for " + stage
                             + " is model '" + name + "', which is neither here nor in the file"));
             if (!model.supports(stage.requiredCapabilities())) {
                 throw new InvalidInputException("MISSING_CAPABILITY", "model '" + name + "' lacks "
                         + stage.requiredCapabilities() + " needed by " + stage);
             }
-            plan.defaults.put(stage, name);
+            plan.defaults().put(stage, name);
         });
     }
 }
