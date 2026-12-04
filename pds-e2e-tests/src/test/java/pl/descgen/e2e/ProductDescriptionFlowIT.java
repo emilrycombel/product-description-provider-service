@@ -314,6 +314,9 @@ class ProductDescriptionFlowIT {
         assertThat(configImport.get("modelsCreated").size()).isZero();
         assertThat(configImport.get("kept").toString()).contains("endpoint wm").contains("model qwen");
 
+        assertThat(send("GET", "/admin/llm?endpoint=wm", null, null).body()).contains("Edit endpoint wm");
+        assertThat(send("GET", "/admin/llm?model=qwen", null, null).body()).contains("Edit model qwen")
+                .contains("value=\"qwen\"");
         for (String page : List.of("/admin/prompts", "/admin/prompts/default-description?v=1")) {
             HttpResponse<String> response = send("GET", page, null, null);
             assertThat(response.statusCode()).as(page).isEqualTo(200);

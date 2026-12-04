@@ -294,6 +294,43 @@ class AdminUiControllerTest {
     }
 
     @Test
+    void editsAnEndpointAndAModelWithoutRetypingSecrets() throws Exception {
+        world.llmAdmin.saveEndpoint(new pl.descgen.core.llm.LlmEndpoint("openai", LlmProvider.OPENAI,
+                URI.create("https://api.openai.com/v1"), new pl.descgen.core.llm.ApiKey("sk-1"),
+                Map.of("OpenAI-Project", "proj", "OpenAI-Organization", "org"), java.time.Duration.ofSeconds(90), 1,
+                0));
+        mvc.perform(get("/admin/llm").param("endpoint", "openai"))
+                .andExpect(model().attribute("editHeaders", "OpenAI-Organization:\nOpenAI-Project:"))
+                .andExpect(model().attributeExists("editEndpoint"))
+                .andExpect(model().attributeDoesNotExist("editModel"));
+        mvc.perform(get("/admin/llm").param("model", "vision")).andExpect(model().attributeExists("editModel"));
+        mvc.perform(get("/admin/llm").param("model", "ghost")).andExpect(view().name("admin/error"));
+
+        // an empty key keeps the key, a name without a value keeps the value, a removed line drops the header
+        mvc.perform(post("/admin/llm/endpoints").param("name", "openai").param("provider", "OPENAI")
+                        .param("apiKey", "").param("timeoutSeconds", "200").param("maxConcurrency", "3")
+                        .param("extraHeaders", "OpenAI-Project:\n\n  X-Team: blue  "))
+                .andExpect(redirectedUrl("/admin/llm"));
+        pl.descgen.core.llm.LlmEndpoint saved = world.llmAdmin.endpoint("openai");
+        Assertions.assertThat(saved.apiKey()).isEqualTo(new pl.descgen.core.llm.ApiKey("sk-1"));
+        Assertions.assertThat(saved.extraHeaders()).containsExactlyInAnyOrderEntriesOf(
+                Map.of("OpenAI-Project", "proj", "X-Team", "blue"));
+        Assertions.assertThat(saved.timeout()).hasSeconds(200);
+        // a form without the headers field (an older page) keeps them
+        mvc.perform(post("/admin/llm/endpoints").param("name", "openai").param("provider", "OPENAI"));
+        Assertions.assertThat(world.llmAdmin.endpoint("openai").extraHeaders()).hasSize(2);
+        mvc.perform(post("/admin/llm/endpoints").param("name", "openai").param("provider", "OPENAI")
+                .param("extraHeaders", "New-Header")).andExpect(view().name("admin/error"));
+        mvc.perform(post("/admin/llm/endpoints").param("name", "openai").param("provider", "OPENAI")
+                .param("extraHeaders", ": value")).andExpect(view().name("admin/error"));
+
+        mvc.perform(post("/admin/llm/models").param("name", "vision").param("endpoint", "lmstudio")
+                .param("remoteModelId", "qwen3-vl").param("maxRetries", "3").param("temperature", "0.5")
+                .param("capabilities", "VISION", "JSON_SCHEMA")).andExpect(redirectedUrl("/admin/llm"));
+        Assertions.assertThat(world.llmAdmin.model("vision").parameters()).isEqualTo(new ModelParameters(0.5, null, 3));
+    }
+
+    @Test
     void importsAModelsConfiguration() throws Exception {
         world.llmConfigFiles.toRead = new LlmConfiguration(
                 List.of(new LlmConfiguration.Endpoint("lan", LlmProvider.LM_STUDIO,
