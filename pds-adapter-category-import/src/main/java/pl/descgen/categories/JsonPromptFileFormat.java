@@ -103,9 +103,14 @@ public final class JsonPromptFileFormat implements PromptFileFormat {
         if (isDefault != null && !isDefault.isNull() && !isDefault.isBoolean()) {
             throw new InvalidInputException(CODE, where + ": default must be true or false");
         }
-        JsonNode versions = node.get("versions");
+        List<PromptBundle.Version> list = versions(node.get("versions"), where + " (" + name + ")");
+        List<CategoryId> categories = categories(node.get("categories"), where);
+        return new PromptBundle(name, stage, isDefault != null && isDefault.asBoolean(), list, categories);
+    }
+
+    private static List<PromptBundle.Version> versions(@Nullable JsonNode versions, String where) {
         if (versions == null || !versions.isArray() || versions.isEmpty()) {
-            throw new InvalidInputException(CODE, where + " (" + name + ") needs a non-empty \"versions\" array");
+            throw new InvalidInputException(CODE, where + " needs a non-empty \"versions\" array");
         }
         List<PromptBundle.Version> list = new ArrayList<>();
         for (JsonNode v : versions) {
@@ -117,15 +122,18 @@ public final class JsonPromptFileFormat implements PromptFileFormat {
             list.add(new PromptBundle.Version(number != null && number.isInt() ? number.intValue() : list.size() + 1,
                     text(v, "body", at), instant(v.get("createdAt"), at)));
         }
+        return list;
+    }
+
+    private static List<CategoryId> categories(@Nullable JsonNode assigned, String where) {
         List<CategoryId> categories = new ArrayList<>();
-        JsonNode assigned = node.get("categories");
         if (assigned != null && !assigned.isNull()) {
             if (!assigned.isArray()) {
                 throw new InvalidInputException(CODE, where + ": categories must be an array of ids");
             }
             assigned.forEach(c -> categories.add(CategoryId.of(c.isString() ? c.asString() : c.toString())));
         }
-        return new PromptBundle(name, stage, isDefault != null && isDefault.asBoolean(), list, categories);
+        return categories;
     }
 
     private static String text(JsonNode node, String field, String where) {
