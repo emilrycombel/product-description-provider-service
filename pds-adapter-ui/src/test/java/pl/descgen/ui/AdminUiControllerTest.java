@@ -298,7 +298,7 @@ class AdminUiControllerTest {
         world.llmConfigFiles.toRead = new LlmConfiguration(
                 List.of(new LlmConfiguration.Endpoint("lan", LlmProvider.LM_STUDIO,
                         URI.create("http://localhost:1234/v1"), null, true, Map.of(), List.of("X-Team"),
-                        java.time.Duration.ofSeconds(120), 1)),
+                        java.time.Duration.ofMinutes(2), 1)),
                 List.of(new LlmModel("vision", "lan", "other", ModelParameters.DEFAULT, java.util.Set.of(), 0)),
                 Map.of());
         mvc.perform(multipart("/admin/llm/import").file("file", new byte[] {'{', '}'}))

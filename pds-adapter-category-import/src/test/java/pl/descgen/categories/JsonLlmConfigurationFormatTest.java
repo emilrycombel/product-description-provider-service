@@ -34,7 +34,7 @@ class JsonLlmConfigurationFormatTest {
     @Test
     void writesNoSecretsAndReadsBackTheSameConfiguration() {
         LlmEndpoint openai = new LlmEndpoint("openai", LlmProvider.OPENAI, URI.create("https://api.openai.com/v1"),
-                new ApiKey("sk-very-secret"), Map.of("OpenAI-Project", "proj_secret"), Duration.ofSeconds(120), 2, 4);
+                new ApiKey("sk-very-secret"), Map.of("OpenAI-Project", "proj_secret"), Duration.ofMinutes(2), 2, 4);
         LlmModel gpt = new LlmModel("gpt", "openai", "gpt-6.2-sol", new ModelParameters(null, null, 1),
                 Set.of(Capability.VISION, Capability.JSON_SCHEMA), 3);
         LlmModel deepseek = new LlmModel("deepseek", "openai", "deepseek-flash", new ModelParameters(0.7, 4096, 2),
@@ -53,7 +53,7 @@ class JsonLlmConfigurationFormatTest {
         assertThat(endpoint.name()).isEqualTo("openai");
         assertThat(endpoint.apiKey()).isNull();
         assertThat(endpoint.missingSecrets()).containsExactly("API key", "header OpenAI-Project");
-        assertThat(endpoint.timeout()).isEqualTo(Duration.ofSeconds(120));
+        assertThat(endpoint.timeout()).isEqualTo(Duration.ofMinutes(2));
         assertThat(endpoint.maxConcurrency()).isEqualTo(2);
         assertThat(read.models()).extracting(LlmModel::name).containsExactly("gpt", "deepseek");
         assertThat(read.models().get(0).capabilities()).containsExactlyInAnyOrder(Capability.VISION,
@@ -77,7 +77,7 @@ class JsonLlmConfigurationFormatTest {
         assertThat(openai.apiKey()).isEqualTo(new ApiKey("sk-1"));
         assertThat(openai.hasApiKey()).isTrue();
         assertThat(openai.baseUrl()).isEqualTo(URI.create("https://api.openai.com/v1"));
-        assertThat(openai.timeout()).isEqualTo(Duration.ofSeconds(120));
+        assertThat(openai.timeout()).isEqualTo(Duration.ofMinutes(2));
         assertThat(openai.missingSecrets()).isEmpty();
         assertThat(openai.toEndpoint().extraHeaders()).containsEntry("OpenAI-Project", "p");
         assertThat(read.endpoints().get(1).maxConcurrency()).isEqualTo(1);
