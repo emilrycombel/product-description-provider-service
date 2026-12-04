@@ -175,6 +175,9 @@ last until the next import, which makes the tree match the dump again; download 
    word forms (kabel / kable, szkło / szkła). Words the keywords repeat weigh more, and context
    words such as "telefon" choose between same-named leaves ("Folie i szkła ochronne" exists for
    phones, tablets and smartwatches). The best 25 form the shortlist.
+   Accessories for consoles and similar devices are filed under the device ("Sony PlayStation 5
+   (PS5) > Akcesoria"), so up to 10 categories matching the compatible models plus "akcesoria"
+   are added after them.
 3. An earlier decision for a similar product (same brand, series and type) goes to the top.
 4. A model picks one from the shortlist with a confidence. Below 0.5 the product stays
    `needsCategory`, and the reason is in the structured data's warnings.
