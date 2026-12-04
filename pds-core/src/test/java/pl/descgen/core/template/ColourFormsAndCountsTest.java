@@ -89,6 +89,11 @@ class ColourFormsAndCountsTest {
                 .refusal()).contains("'2' (piecesInPackage) also appears without a unit");
         assertThat(templatizer.templatise("Etui 2 szkła", html("<p>x</p>"), black, VariantKeys.DEFAULTS)
                 .refusal()).contains("without a unit");
+        assertThat(templatizer.templatise("Etui czarny2", html("<p>x</p>"), black, VariantKeys.DEFAULTS)
+                .refusal()).contains("appears as 'czarny2'");
+        // the source colour as the second part of a compound would leave "czarno-" for a red sibling
+        assertThat(templatizer.templatise("Etui czarno-białe", html("<p>x</p>"), data("W", "biały", "2"),
+                VariantKeys.DEFAULTS).refusal()).contains("appears as 'czarno-białe'");
     }
 
     @Test
@@ -104,17 +109,53 @@ class ColourFormsAndCountsTest {
     }
 
     @Test
+    void aCountStoredWithItsUnitIsLocatedByItsNumberAndFilledWithoutADoubledUnit() {
+        StructuredData two = data("A", "czarny", "2 szt.");
+        Templatizer.Result result = templatizer.templatise("Etui 2 szt.", html("<p>2-pak, 2 sztuki.</p>"), two,
+                VariantKeys.DEFAULTS);
+
+        assertThat(result.titleTemplate()).isEqualTo("Etui {{piecesInPackage}} szt.");
+        assertThat(result.sections().get(0).texts().get(0).html())
+                .isEqualTo("<p>{{piecesInPackage}}-pak, {{piecesInPackage}} sztuki.</p>");
+
+        TemplateRenderer.Rendered three = new TemplateRenderer().render(template(result), data("B", "biały", "3 szt."));
+        assertThat(three.title()).isEqualTo("Etui 3 szt.");
+        assertThat(text(three)).isEqualTo("<p>3-pak, 3 sztuki.</p>");
+        TemplateRenderer.Rendered set = new TemplateRenderer().render(template(result), data("C", "biały", "zestaw"));
+        assertThat(set.complete()).isFalse();
+        assertThat(set.missingKey()).isEqualTo("piecesInPackage");
+    }
+
+    @Test
+    void templatesMadeBeforeCountsHadUnitsKeepTheStoredValue() {
+        // an older template replaced "2 szt." whole, so no unit follows its placeholder
+        CollectionTemplate old = new CollectionTemplate(UUID.randomUUID(), "fp", 1, CoreWorld.CASES,
+                UUID.randomUUID(), "Etui {{piecesInPackage}}", html("<p>W zestawie {{piecesInPackage}}.</p>"),
+                CoreWorld.gpsr(), java.util.Set.of("piecesInPackage"), UUID.randomUUID(), false, Instant.now());
+
+        TemplateRenderer.Rendered rendered = new TemplateRenderer().render(old, data("B", "biały", "3 szt."));
+
+        assertThat(rendered.title()).isEqualTo("Etui 3 szt.");
+        assertThat(text(rendered)).isEqualTo("<p>W zestawie 3 szt..</p>");
+        assertThat(new TemplateRenderer().render(old, data("C", "biały", "zestaw")).complete()).isTrue();
+    }
+
+    @Test
     void adjectivesAreRegularPolishWordsOnly() {
         assertThat(PolishAdjective.of("Czarny")).hasValueSatisfying(a -> {
             assertThat(a.form("ym")).isEqualTo("czarnym");
             assertThat(a.formOf("czarnej")).contains("ej");
             assertThat(a.formOf("czarni")).isEmpty();
         });
-        assertThat(PolishAdjective.of("długi")).hasValueSatisfying(a -> assertThat(a.form("e")).isEqualTo("długie"));
+        assertThat(PolishAdjective.of("ciemnoniebieski")).hasValueSatisfying(a ->
+                assertThat(a.form("e")).isEqualTo("ciemnoniebieskie"));
+        assertThat(PolishAdjective.of("jasnoszary")).hasValueSatisfying(a ->
+                assertThat(a.form("ym")).isEqualTo("jasnoszarym"));
+        assertThat(PolishAdjective.of("lawendowy")).isPresent();
         assertThat(PolishAdjective.of("niebieski")).hasValueSatisfying(a ->
                 assertThat(a.form("ych")).isEqualTo("niebieskich"));
         List<String> notAdjectives = List.of("khaki", "navy", "grey", "ivory", "red", "Space Gray", "czarny/biały",
-                "fuksja");
+                "fuksja", "Burgundy", "mahogany", "snowy", "długi");
         for (String notOne : notAdjectives) {
             assertThat(PolishAdjective.of(notOne)).as(notOne).isEmpty();
         }

@@ -301,6 +301,20 @@ class AdminUiControllerTest {
                 org.hamcrest.Matchers.hasEntry(LlmStage.DESCRIPTION, "writer")));
     }
 
+    @Test
+    void productWithoutADescriptionStillShowsItsExtractionModels() throws Exception {
+        StructuredData stored = world.storeData("Q", CoreWorld.GLASS, CoreWorld.glassFacts("iPhone 16", "czarny",
+                "5901234123457"));
+        world.structured.save(new StructuredData(java.util.UUID.randomUUID(), stored.externalId(), 2,
+                stored.sourceBundleId(), stored.categoryId(), stored.facts(), List.of(), List.of(), List.of(),
+                java.util.Map.of(LlmStage.EXTRACTION, "vision", LlmStage.CATEGORY, "writer"), stored.createdAt()));
+
+        mvc.perform(get("/admin/products/Q"))
+                .andExpect(model().attribute("description", org.hamcrest.Matchers.nullValue()))
+                .andExpect(model().attribute("dataModels", java.util.Map.of(LlmStage.EXTRACTION, "vision",
+                        LlmStage.CATEGORY, "writer")));
+    }
+
     private static ProductImage image(String id, List<URI> urls) {
         return new ProductImage(id, "h-" + id, 0, 10, 10, urls, "image/jpeg", null);
     }

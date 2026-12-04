@@ -25,13 +25,12 @@ import pl.descgen.core.product.StructuredData;
 public final class Templatizer {
 
     static final int MIN_LITERAL_LENGTH = 2;
-    /** A pieces-in-package value located by its unit rather than on its own. */
-    private static final Pattern COUNT_VALUE = Pattern.compile("[1-9]\\d{0,3}");
     /** Units that make a number a pieces count: "2 szt.", "3 sztuki", "2-pak". */
-    private static final String COUNT_UNIT = "(?i:\\s?-?(?:sztuki|sztuka|sztuk|szt|pak|pack|pcs)(?!\\p{L}))";
+    private static final String COUNT_UNIT = PieceCount.UNIT;
     /** "1 x Zestaw" in package contents multiplies an item; it is not the pieces count. */
     private static final Pattern MULTIPLIER = Pattern.compile("\\s?[x×](?!\\p{L})");
-    private static final Pattern WORD = Pattern.compile("\\p{L}+");
+    /** A token the colour check reads whole: letters and digits, joined by hyphens ("czarno-biały", "czarny2"). */
+    private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*");
 
     /**
      * Templatised title and sections, or the reason it was refused.
@@ -109,10 +108,13 @@ public final class Templatizer {
                     : fact.get().firstValue();
             Optional<PolishAdjective> adjective = FactKeys.COLOR.equals(key) ? PolishAdjective.of(literal)
                     : Optional.empty();
+            // a count stored with its unit ("2 szt.") is still located by its number, in every unit spelling
+            Optional<String> pieces = FactKeys.PIECES_IN_PACKAGE.equals(key) ? PieceCount.of(literal)
+                    : Optional.empty();
             if (adjective.isPresent()) {
                 colour = adjective.get();
-            } else if (FactKeys.PIECES_IN_PACKAGE.equals(key) && COUNT_VALUE.matcher(literal).matches()) {
-                count = literal;
+            } else if (pieces.isPresent()) {
+                count = pieces.get();
             } else if (literal.length() < MIN_LITERAL_LENGTH) {
                 tooShort.add("value of " + key + " is too short to locate: '" + literal + "'");
             } else {
@@ -275,12 +277,19 @@ public final class Templatizer {
         return Optional.empty();
     }
 
+    /**
+     * Tokens with a part that starts with the colour's stem. A compound ("czarno-biały") or a
+     * token with digits ("czarny2") comes back whole, so it is refused rather than half replaced.
+     */
     private static List<String> stemWords(String text, PolishAdjective colour) {
         List<String> out = new ArrayList<>();
-        Matcher m = WORD.matcher(text);
+        Matcher m = TOKEN.matcher(text);
         while (m.find()) {
-            if (m.group().toLowerCase(Locale.ROOT).startsWith(colour.stem())) {
-                out.add(m.group());
+            for (String part : m.group().split("-")) {
+                if (part.toLowerCase(Locale.ROOT).startsWith(colour.stem())) {
+                    out.add(m.group());
+                    break;
+                }
             }
         }
         return out;

@@ -33,8 +33,9 @@
             <button>Import prompts</button>
         </form>
         <p class="muted">An import only adds: missing prompts, versions whose text a prompt does not have (the file's
-            current text becomes the newest version), defaults and category assignments. Nothing is deleted, and a
-            file with a problem is refused before anything changes.</p>
+            current text becomes the newest version), defaults for stages without one and prompts for categories
+            without one. It never deletes or replaces: a file that would change a stage's default or move a category
+            to another prompt is refused before anything changes.</p>
     </section>
     <section class="card">
         <h2>New prompt</h2>

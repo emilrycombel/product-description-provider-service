@@ -362,6 +362,10 @@ public class AdminUiController {
         List<StructuredDataSummary> dataVersions = structured.versions(id);
         StructuredData data = sd == null ? structured.latest(id) : structured.version(id, sd);
         model.addAttribute("data", data);
+        // extraction, image reading and category choice, shown with or without a description
+        Map<LlmStage, String> dataModels = new EnumMap<>(LlmStage.class);
+        dataModels.putAll(data.models());
+        model.addAttribute("dataModels", dataModels);
         model.addAttribute("latestVersion", dataVersions.get(0).version());
         model.addAttribute("dataVersions", dataVersions);
         // image ids are per version: an older version gets the stored URLs matched by image content

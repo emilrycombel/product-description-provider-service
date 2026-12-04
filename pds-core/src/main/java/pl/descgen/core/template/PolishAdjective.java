@@ -13,9 +13,11 @@ import java.util.regex.Pattern;
  *
  * <p>Forms are named by their hard-stem ending (czarn-y, -a, -e, -ego, -ej, -emu, -ym, -ą, -ych,
  * -ymi). Soft stems after k or g (niebiesk-i) use the matching soft ending, so "e" names both
- * "czarne" and "niebieskie". Only single words of Polish letters ending in a consonant and -y, or
- * in -ki or -gi, are handled, so supplier English ("navy", "grey") and indeclinable "khaki" stay
- * plain values. The virile plural (czarni) is not handled, since its stem changes.
+ * "czarne" and "niebieskie". Only Polish colour words are handled: a known colour adjective, the
+ * same with "jasno"/"ciemno" in front (jasnoszary), or a regular "-owy" adjective (lawendowy).
+ * Supplier English ("Burgundy", "navy") and indeclinable "khaki" stay plain values, since a
+ * suffix alone cannot tell "burgundy" from a Polish word. The virile plural (czarni) is not
+ * handled, since its stem changes.
  */
 final class PolishAdjective {
 
@@ -25,8 +27,14 @@ final class PolishAdjective {
             "ej", "iej", "emu", "iemu", "ym", "im", "ą", "ą", "ych", "ich", "ymi", "imi");
     /** Lower-case Polish letters only: no q, v or x, which Polish words do not use. */
     private static final Pattern WORD = Pattern.compile("[a-pr-uwyząćęłńóśźż]+");
-    private static final Set<String> INDECLINABLE = Set.of("khaki");
-    private static final String VOWELS = "aeiouyąęó";
+    /** Polish colour adjectives in the base form; "-owy" adjectives are recognised by their ending. */
+    private static final Set<String> COLOURS = Set.of("czarny", "biały", "szary", "czerwony", "zielony", "niebieski",
+            "żółty", "brązowy", "złoty", "srebrny", "granatowy", "błękitny", "bordowy", "beżowy", "kremowy",
+            "fioletowy", "pomarańczowy", "różowy", "grafitowy", "turkusowy", "miętowy", "oliwkowy", "purpurowy",
+            "seledynowy", "karmelowy", "miedziany", "stalowy", "perłowy", "przezroczysty", "transparentny",
+            "matowy", "błyszczący", "ciemny", "jasny", "morski", "lazurowy", "malinowy", "bananowy", "piaskowy");
+    private static final List<String> SHADES = List.of("jasno", "ciemno");
+    private static final int MIN_OWY_LENGTH = 6;
     private static final int MIN_LENGTH = 4;
 
     private final String stem;
@@ -40,16 +48,21 @@ final class PolishAdjective {
     /** The adjective a value is, if it is one word ending in -y, -ki or -gi. */
     static Optional<PolishAdjective> of(String value) {
         String word = value.strip().toLowerCase(Locale.ROOT);
-        if (word.length() < MIN_LENGTH || !WORD.matcher(word).matches() || INDECLINABLE.contains(word)) {
+        if (word.length() < MIN_LENGTH || !WORD.matcher(word).matches() || !isPolishColour(word)) {
             return Optional.empty();
         }
-        if (word.endsWith("y") && VOWELS.indexOf(word.charAt(word.length() - 2)) < 0) {
-            return Optional.of(new PolishAdjective(word.substring(0, word.length() - 1), false));
+        boolean soft = word.endsWith("ki") || word.endsWith("gi");
+        return Optional.of(new PolishAdjective(word.substring(0, word.length() - 1), soft));
+    }
+
+    private static boolean isPolishColour(String word) {
+        String base = word;
+        for (String shade : SHADES) {
+            if (word.startsWith(shade) && word.length() > shade.length() + MIN_LENGTH) {
+                base = word.substring(shade.length());
+            }
         }
-        if (word.endsWith("ki") || word.endsWith("gi")) {
-            return Optional.of(new PolishAdjective(word.substring(0, word.length() - 1), true));
-        }
-        return Optional.empty();
+        return COLOURS.contains(base) || (base.endsWith("owy") && base.length() >= MIN_OWY_LENGTH);
     }
 
     /** The lower-case stem every form starts with. */

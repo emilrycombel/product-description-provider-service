@@ -62,7 +62,7 @@ class PromptTransferTest {
 
         PromptImportReport report = world.promptAdmin.importPrompts(List.of(
                 // current text "A" is old here: it comes back as the newest version
-                bundle("glass", LlmStage.DESCRIPTION, true, List.of("B", "D", "A"),
+                bundle("glass", LlmStage.DESCRIPTION, false, List.of("B", "D", "A"),
                         List.of(CoreWorld.GLASS, CategoryId.of("missing"))),
                 bundle("cases", LlmStage.DESCRIPTION, false, List.of("X", "Y"), List.of(CoreWorld.CASES))));
 
@@ -70,15 +70,51 @@ class PromptTransferTest {
         assertThat(bodies("cases")).containsExactly("X", "Y");
         assertThat(report.created()).containsExactly("cases");
         assertThat(report.versionsAdded()).isEqualTo(4);
-        assertThat(report.defaults()).containsExactly("glass");
+        assertThat(report.defaults()).isEmpty();
         assertThat(report.assignments()).isEqualTo(2);
         assertThat(report.skippedCategories()).containsExactly("missing");
         assertThat(world.promptAdmin.effective(CoreWorld.CASES).version().promptName()).isEqualTo("cases");
 
         PromptImportReport again = world.promptAdmin.importPrompts(List.of(
-                bundle("glass", LlmStage.DESCRIPTION, true, List.of("B", "D", "A"), List.of())));
+                bundle("glass", LlmStage.DESCRIPTION, false, List.of("B", "D", "A"), List.of(CoreWorld.GLASS))));
         assertThat(again.versionsAdded()).isZero();
-        assertThat(again.defaults()).isEmpty();
+        assertThat(again.assignments()).isZero();
+    }
+
+    @Test
+    void setsADefaultOnlyWhereTheStageHasNoneAndNeverMovesOne() {
+        CoreWorld empty = new CoreWorld();
+        PromptImportReport report = empty.promptAdmin.importPrompts(List.of(
+                bundle("glass", LlmStage.DESCRIPTION, true, List.of("A"), List.of())));
+        assertThat(report.defaults()).containsExactly("glass");
+        assertThat(empty.promptAdmin.importPrompts(List.of(
+                bundle("glass", LlmStage.DESCRIPTION, true, List.of("A"), List.of()))).defaults()).isEmpty();
+
+        // the configured world has a default for every stage: a file may confirm it, not replace it
+        assertThat(world.promptAdmin.importPrompts(List.of(
+                bundle("default-polish", LlmStage.POLISH, true, List.of("Prompt for POLISH"), List.of())))
+                .versionsAdded()).isZero();
+        assertThatThrownBy(() -> world.promptAdmin.importPrompts(List.of(
+                bundle("other", LlmStage.DESCRIPTION, true, List.of("x"), List.of()))))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("'default-description' is the default here");
+        assertThat(world.promptAdmin.prompts()).extracting(p -> p.name()).doesNotContain("other");
+    }
+
+    @Test
+    void neverMovesACategoryToAnotherPrompt() {
+        world.promptAdmin.create("glass", LlmStage.DESCRIPTION, false, "A");
+        world.promptAdmin.assign(CoreWorld.GLASS, "glass");
+
+        assertThatThrownBy(() -> world.promptAdmin.importPrompts(List.of(
+                bundle("cases", LlmStage.DESCRIPTION, false, List.of("X"), List.of(CoreWorld.GLASS)))))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("category 3 uses 'glass' here");
+        assertThatThrownBy(() -> world.promptAdmin.importPrompts(List.of(
+                bundle("a", LlmStage.DESCRIPTION, false, List.of("x"), List.of(CoreWorld.CASES)),
+                bundle("b", LlmStage.DESCRIPTION, false, List.of("y"), List.of(CoreWorld.CASES)))))
+                .hasMessageContaining("assigned to both 'a' and 'b'");
+        assertThat(world.promptAdmin.prompts()).extracting(p -> p.name()).doesNotContain("cases", "a", "b");
+        assertThat(world.promptAdmin.effective(CoreWorld.GLASS).version().promptName()).isEqualTo("glass");
     }
 
     @Test

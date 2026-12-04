@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.description.DescriptionItem;
 import pl.descgen.core.description.DescriptionSection;
@@ -23,6 +24,7 @@ public final class TemplateRenderer {
     static final Set<String> INFLECTED_KEYS = Set.of(FactKeys.COLOR, FactKeys.MATERIAL);
     /** Group of {@link Placeholders#ANY} holding the adjective form, null for a plain placeholder. */
     private static final int FORM = 3;
+    private static final Pattern UNIT = Pattern.compile(PieceCount.UNIT);
 
     /**
      * A rendered template, or why it could not be rendered.
@@ -76,8 +78,13 @@ public final class TemplateRenderer {
         return new Rendered(title, sections, needsPolish, null);
     }
 
-    /** A key whose form placeholder the product's value cannot fill: "khaki" has no form "czarnym". */
+    /**
+     * A key the product's value cannot fill: "khaki" has no form "czarnym", and a pieces value that
+     * is no count ("zestaw") cannot stand before the template's unit.
+     */
     private static Optional<String> unfillableForm(CollectionTemplate template, StructuredData data) {
+        boolean noCount = data.fact(FactKeys.PIECES_IN_PACKAGE).map(Fact::firstValue).flatMap(PieceCount::of)
+                .isEmpty();
         List<String> texts = new ArrayList<>(List.of(template.titleTemplate()));
         template.sections().forEach(s -> s.texts().forEach(t -> texts.add(t.html())));
         for (String text : texts) {
@@ -87,9 +94,21 @@ public final class TemplateRenderer {
                         .flatMap(PolishAdjective::of).isEmpty()) {
                     return Optional.of(m.group(1));
                 }
+                if (noCount && unitFollows(text, m)) {
+                    return Optional.of(m.group(1));
+                }
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Whether a pieces placeholder stands before a unit ("{{piecesInPackage}} szt."). Templates
+     * made before counts were located by unit cover "2 szt." whole and get the value as stored.
+     */
+    private static boolean unitFollows(String text, Matcher placeholder) {
+        return FactKeys.PIECES_IN_PACKAGE.equals(placeholder.group(1))
+                && UNIT.matcher(text).region(placeholder.end(), text.length()).lookingAt();
     }
 
     /** Whether the text has a plain colour or material placeholder, whose grammar polish may fix. */
@@ -112,7 +131,10 @@ public final class TemplateRenderer {
             String form = m.group(FORM);
             String value = fact.map(f -> FactKeys.isMultiValued(key) ? String.join(", ", f.values()) : f.firstValue())
                     .orElse(m.group());
-            if (form != null && fact.isPresent()) {
+            if (unitFollows(text, m)) {
+                // the template keeps the unit after the placeholder: "3 szt." fills in as "3"
+                value = PieceCount.of(value).orElse(value);
+            } else if (form != null && fact.isPresent()) {
                 Optional<PolishAdjective> adjective = PolishAdjective.of(value);
                 String word = adjective.isPresent() ? adjective.get().form(form) : value;
                 value = "^".equals(m.group(2)) ? Character.toUpperCase(word.charAt(0)) + word.substring(1) : word;

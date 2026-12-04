@@ -45,7 +45,7 @@ class JsonPromptFileFormatTest {
     @Test
     void readsMinimalFilesWithOnlyNamesStagesAndBodies() {
         List<PromptBundle> read = format.read(in("""
-                {"prompts": [{"name": "p", "stage": "description", "categories": [10532, "353"],
+                {"prompts": [{"name": "p", "stage": "description", "categories": ["10532", "353"],
                   "versions": [{"body": "a"}, {"body": "b", "createdAt": null}]}]}"""));
 
         assertThat(read).singleElement().satisfies(p -> {
@@ -83,6 +83,11 @@ class JsonPromptFileFormatTest {
         assertThatThrownBy(() -> format.read(in("""
                 {"prompts": [{"name": "p", "stage": "POLISH", "categories": "3", "versions": [{"body": "a"}]}]}""")))
                 .hasMessageContaining("categories must be an array");
+        for (String bad : List.of("10532", "null", "{}")) {
+            assertThatThrownBy(() -> format.read(in("{\"prompts\": [{\"name\": \"p\", \"stage\": \"DESCRIPTION\","
+                    + " \"categories\": [" + bad + "], \"versions\": [{\"body\": \"a\"}]}]}")))
+                    .as(bad).hasMessageContaining("category ids must be text");
+        }
     }
 
     @Test

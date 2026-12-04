@@ -131,7 +131,13 @@ public final class JsonPromptFileFormat implements PromptFileFormat {
             if (!assigned.isArray()) {
                 throw new InvalidInputException(CODE, where + ": categories must be an array of ids");
             }
-            assigned.forEach(c -> categories.add(CategoryId.of(c.isString() ? c.asString() : c.toString())));
+            for (JsonNode c : assigned) {
+                // only text ids: a null or a number would turn into an id such as "null"
+                if (!c.isString()) {
+                    throw new InvalidInputException(CODE, where + ": category ids must be text, not " + c);
+                }
+                categories.add(CategoryId.of(c.asString()));
+            }
         }
         return categories;
     }

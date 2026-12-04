@@ -261,8 +261,10 @@ is appended by the service, so editing a prompt cannot break parsing.
 Prompts travel as one JSON file (`GET /prompts:export`, `POST /prompts:import`, or the buttons on
 the Prompts page): every prompt with all its versions, defaults and category assignments. An
 import only adds: missing prompts, versions whose text a prompt does not have (the file's current
-text becomes the newest version), defaults and assignments. A file with a problem, such as two
-defaults for one stage or a prompt whose stage differs here, is refused before anything changes.
+text becomes the newest version), defaults for stages that have none and prompts for categories
+that have none. It never deletes or replaces: a file that would make another prompt a stage's
+default, move a category to another prompt, or that has another problem (two defaults for one
+stage, a prompt whose stage differs here) is refused before anything changes.
 
 ### LLM endpoints, models and stages
 
@@ -478,7 +480,7 @@ All paths start with `/api/v1`. JSON responses carry HAL `_links`. See
 |---|---|---|
 | `GET` / `POST` | `/prompts` | List prompts / create one with its first version |
 | `GET` | `/prompts:export` | Every prompt with all versions, defaults and category assignments |
-| `POST` | `/prompts:import` | Import such a file (multipart `file` or JSON body); only adds |
+| `POST` | `/prompts:import` | Import such a file (multipart `file` or JSON body); only adds, never replaces |
 | `GET` / `POST` | `/prompts/{name}/versions` | List versions / add a version |
 | `GET` | `/prompts/{name}/versions/{version}` | One version |
 | `POST` | `/prompts/{name}:make-default` | Make it the stage default |

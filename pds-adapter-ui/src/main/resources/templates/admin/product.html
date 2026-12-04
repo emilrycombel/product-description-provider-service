@@ -24,6 +24,9 @@
                th:text="${data.categoryId().value()}"></a>
             <strong th:if="${data.categoryId() == null}">needs a category</strong>
             <span class="muted" th:text="' · created ' + ${data.createdAt()}"></span></p>
+        <p class="muted" th:unless="${dataModels.isEmpty()}">Models:
+            <span th:each="e, s : ${dataModels}" th:text="${e.key} + ' ' + ${e.value} + (${s.last} ? '' : ' · ')"></span>
+        </p>
         <form method="post" th:action="@{/admin/products/{id}/category(id=${pid})}">
             <input name="categoryId" placeholder="leaf category id" required> <button>Set category</button>
             <span class="muted">creates a new version from the latest</span>
