@@ -45,7 +45,8 @@ class RestApiTest {
         mvc = MockMvcBuilders.standaloneSetup(
                         new ProductController(world.structuredService, world.descriptionService),
                         new AdminController(world.jobQueries, world.llmAdmin, world.promptAdmin, world.categoryAdmin,
-                                world.templateAdmin))
+                                world.templateAdmin),
+                        new PromptController(world.promptAdmin))
                 .setControllerAdvice(new ProblemHandler())
                 .build();
     }
