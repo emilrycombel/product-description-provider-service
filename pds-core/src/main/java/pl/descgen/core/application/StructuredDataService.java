@@ -24,6 +24,7 @@ import pl.descgen.core.product.FactKeys;
 import pl.descgen.core.product.GalleryUrls;
 import pl.descgen.core.product.Provenance;
 import pl.descgen.core.product.StructuredData;
+import pl.descgen.core.product.StructuredDataSummary;
 
 /** Structured data use cases. Every change creates a new immutable version. */
 public final class StructuredDataService implements StructuredDataUseCases {
@@ -66,6 +67,15 @@ public final class StructuredDataService implements StructuredDataUseCases {
     public StructuredData version(ExternalId externalId, int version) {
         return structured.findVersion(externalId, version)
                 .orElseThrow(() -> new NotFoundException("structured data version", externalId + " v" + version));
+    }
+
+    @Override
+    public List<StructuredDataSummary> versions(ExternalId externalId) {
+        List<StructuredDataSummary> versions = structured.versions(externalId);
+        if (versions.isEmpty()) {
+            throw new NotFoundException("structured data of product", externalId.value());
+        }
+        return versions;
     }
 
     @Override

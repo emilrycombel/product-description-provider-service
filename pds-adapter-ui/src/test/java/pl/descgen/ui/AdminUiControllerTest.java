@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.job.JobRequest;
 import pl.descgen.core.llm.LlmStage;
@@ -60,13 +61,15 @@ class AdminUiControllerTest {
         mvc.perform(post("/admin/llm/models").param("name", "m").param("endpoint", "lite")
                 .param("remoteModelId", "gpt").param("capabilities", "VISION", "JSON_SCHEMA"))
                 .andExpect(redirectedUrl("/admin/llm"));
-        mvc.perform(post("/admin/llm/defaults").param("stage", "VISION").param("model", "m"))
+        mvc.perform(post("/admin/llm/defaults").param("VISION", "m").param("CATEGORY", "m"))
                 .andExpect(redirectedUrl("/admin/llm"));
+        Assertions.assertThat(world.llmAdmin.stageDefaults()).containsEntry(LlmStage.VISION, "m")
+                .containsEntry(LlmStage.CATEGORY, "m").containsEntry(LlmStage.DESCRIPTION, "writer");
         mvc.perform(post("/admin/llm/models/m/test")).andExpect(view().name("admin/fragments :: probe"));
         mvc.perform(get("/admin/llm/endpoints/lite/remote-models"))
                 .andExpect(model().attribute("remoteModels", List.of("model-a", "model-b")));
         mvc.perform(post("/admin/llm/models/m/delete")).andExpect(view().name("admin/error"));
-        mvc.perform(post("/admin/llm/defaults").param("stage", "VISION").param("model", ""));
+        mvc.perform(post("/admin/llm/defaults").param("VISION", "").param("CATEGORY", "").param("unrelated", "x"));
         mvc.perform(post("/admin/llm/models/m/delete")).andExpect(redirectedUrl("/admin/llm"));
         mvc.perform(post("/admin/llm/endpoints/lite/delete")).andExpect(redirectedUrl("/admin/llm"));
         Assertions.assertThat(world.llmAdmin.stageDefaults()).doesNotContainKey(LlmStage.VISION);
@@ -163,6 +166,93 @@ class AdminUiControllerTest {
                 .param("apiKey", "").param("maxConcurrency", "3")).andExpect(redirectedUrl("/admin/llm"));
         Assertions.assertThat(world.llmAdmin.endpoint("oa").apiKey()).isNotNull();
         Assertions.assertThat(world.llmAdmin.endpoint("oa").maxConcurrency()).isEqualTo(3);
+    }
+
+    @Test
+    void productPagesShowAnyStructuredDataAndDescriptionVersion() throws Exception {
+        world.storeData("P", CoreWorld.GLASS, CoreWorld.glassFacts("iPhone 16", "czarny", "5901234123457"));
+        for (int i = 0; i < 2; i++) {
+            world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+            world.descriptionService.submit(ExternalId.of("P"), new JobRequest.GenerateDescription(1, "pl-PL",
+                    ModelSelection.NONE, false, i == 0 ? TemplateMode.NONE : TemplateMode.FORCE_NEW));
+            world.runner.runNext();
+        }
+        world.structuredService.setCategory(ExternalId.of("P"), CoreWorld.CASES);
+
+        mvc.perform(get("/admin/products/P")).andExpect(view().name("admin/product"))
+                .andExpect(model().attribute("latestVersion", 2))
+                .andExpect(model().attribute("dataVersions", org.hamcrest.Matchers.hasSize(2)))
+                .andExpect(model().attribute("descriptionVersions", org.hamcrest.Matchers.hasSize(2)));
+        mvc.perform(get("/admin/products/P").param("sd", "1").param("d", "1"))
+                .andExpect(result -> Assertions.assertThat(((StructuredData) result.getModelAndView().getModel()
+                        .get("data")).version()).isEqualTo(1))
+                .andExpect(model().attributeExists("description", "preview"));
+        Assertions.assertThat(world.descriptionService.version(ExternalId.of("P"), 1).versionCount()).isEqualTo(2);
+        mvc.perform(get("/admin/products/P").param("d", "9")).andExpect(view().name("admin/error"));
+    }
+
+    @Test
+    void categoryTreeCanBeBrowsedSearchedAndEdited() throws Exception {
+        mvc.perform(get("/admin/categories")).andExpect(model().attributeExists("children"))
+                .andExpect(model().attributeDoesNotExist("ancestors", "results"));
+        mvc.perform(get("/admin/categories").param("id", "3").param("q", "etui"))
+                .andExpect(model().attributeExists("ancestors", "results", "children"))
+                .andExpect(model().attribute("q", "etui"));
+        mvc.perform(get("/admin/categories").param("q", " ")).andExpect(model().attributeDoesNotExist("results"));
+
+        mvc.perform(post("/admin/categories/add").param("parent", "3").param("id", "330001")
+                .param("name", "Szkła na aparat").param("leaf", "true"))
+                .andExpect(redirectedUrl("/admin/categories?id=3"));
+        mvc.perform(post("/admin/categories/add").param("parent", " ").param("id", "9").param("name", "Dom"))
+                .andExpect(redirectedUrl("/admin/categories"));
+        mvc.perform(post("/admin/categories/add").param("id", "10").param("name", "Ogród"))
+                .andExpect(redirectedUrl("/admin/categories"));
+        mvc.perform(post("/admin/categories/2/edit").param("name", "Telefony"))
+                .andExpect(redirectedUrl("/admin/categories?id=2"));
+        mvc.perform(post("/admin/categories/2/retire")).andExpect(redirectedUrl("/admin/categories?id=2"));
+        mvc.perform(post("/admin/categories/2/restore")).andExpect(redirectedUrl("/admin/categories?id=2"));
+        mvc.perform(post("/admin/categories/add").param("id", "9").param("name", "Dom"))
+                .andExpect(view().name("admin/error"));
+
+        Assertions.assertThat(world.categoryAdmin.category(CategoryId.of("330001")).path())
+                .isEqualTo(world.categoryAdmin.category(CoreWorld.GLASS).path() + " > Szkła na aparat");
+        Assertions.assertThat(world.categoryAdmin.category(CoreWorld.GLASS).path())
+                .startsWith("Elektronika > Telefony >");
+        Assertions.assertThat(world.categoryAdmin.category(CategoryId.of("9")).leaf()).isFalse();
+    }
+
+    @Test
+    void templatesCanBeListedOpenedAndRetired() throws Exception {
+        world.storeData("P", CoreWorld.GLASS, CoreWorld.glassFacts("iPhone 16", "czarny", "5901234123457"));
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+        world.descriptionService.submit(ExternalId.of("P"), new JobRequest.GenerateDescription(null, "pl-PL",
+                ModelSelection.NONE, false, TemplateMode.AUTO));
+        world.runner.runNext();
+        java.util.UUID id = world.templates.byId.keySet().iterator().next();
+
+        mvc.perform(get("/admin/templates")).andExpect(view().name("admin/templates"))
+                .andExpect(model().attribute("templates", org.hamcrest.Matchers.hasSize(1)))
+                .andExpect(model().attribute("hasNext", false));
+        mvc.perform(get("/admin/templates").param("page", "-3")).andExpect(model().attribute("page", 0));
+        mvc.perform(get("/admin/templates/" + id)).andExpect(view().name("admin/template"))
+                .andExpect(model().attributeExists("template", "preview"));
+        mvc.perform(post("/admin/templates/" + id + "/retire")).andExpect(redirectedUrl("/admin/templates/" + id));
+        Assertions.assertThat(world.templateAdmin.template(id).retired()).isTrue();
+    }
+
+    @Test
+    void templateListsArePaged() throws Exception {
+        for (int i = 0; i <= AdminUiController.PAGE_SIZE; i++) {
+            String product = "P" + i;
+            world.storeData(product, CoreWorld.GLASS, CoreWorld.glassFacts("iPhone " + i, "czarny", "5901234123457"));
+            world.llm.drafts.add(CoreWorld.glassDraft("iPhone " + i, "czarny", "5901234123457"));
+            world.descriptionService.submit(ExternalId.of(product), new JobRequest.GenerateDescription(null, "pl-PL",
+                    ModelSelection.NONE, false, TemplateMode.FORCE_NEW));
+            world.runner.runNext();
+        }
+        mvc.perform(get("/admin/templates")).andExpect(model().attribute("hasNext", true))
+                .andExpect(model().attribute("templates", org.hamcrest.Matchers.hasSize(AdminUiController.PAGE_SIZE)));
+        mvc.perform(get("/admin/templates").param("page", "1")).andExpect(model().attribute("hasNext", false));
     }
 
     private static ProductImage image(String id, List<URI> urls) {

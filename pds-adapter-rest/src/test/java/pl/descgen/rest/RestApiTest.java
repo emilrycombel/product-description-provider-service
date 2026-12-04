@@ -27,8 +27,11 @@ import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.description.DescriptionItem;
 import pl.descgen.core.description.DescriptionSection;
 import pl.descgen.core.description.SectionKind;
+import pl.descgen.core.job.JobRequest;
+import pl.descgen.core.llm.ModelSelection;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
+import pl.descgen.core.template.TemplateMode;
 import pl.descgen.core.testing.CoreWorld;
 
 class RestApiTest {
@@ -262,5 +265,89 @@ class RestApiTest {
         org.assertj.core.api.Assertions.assertThat(ProblemHandler.statusOf(
                 new pl.descgen.core.common.InvalidInputException("INVALID_INPUT", "x")).value()).isEqualTo(400);
         org.assertj.core.api.Assertions.assertThat(ExternalId.of("x").value()).isEqualTo("x");
+    }
+
+    @Test
+    void versionHistoriesCountEveryVersion() throws Exception {
+        world.storeData("P", CoreWorld.GLASS, CoreWorld.glassFacts("iPhone 16", "czarny", "5901234123457"));
+        mvc.perform(get("/api/v1/products/P/description/versions")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(0));
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+        world.descriptionService.submit(ExternalId.of("P"), new JobRequest.GenerateDescription(null, "pl-PL",
+                ModelSelection.NONE, false, TemplateMode.NONE));
+        world.runner.runNext();
+        world.structuredService.setCategory(ExternalId.of("P"), CoreWorld.CASES);
+
+        mvc.perform(get("/api/v1/products/P/structured-data/versions")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(2))
+                .andExpect(jsonPath("$.versions[0].version").value(2))
+                .andExpect(jsonPath("$.versions[0].categoryId").value("4"))
+                .andExpect(jsonPath("$.versions[1]._links.self.href")
+                        .value("/api/v1/products/P/structured-data/versions/1"));
+        mvc.perform(get("/api/v1/products/P/description/versions")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(1))
+                .andExpect(jsonPath("$.versions[0].structuredDataVersion").value(1))
+                .andExpect(jsonPath("$.versions[0]._links.self.href")
+                        .value("/api/v1/products/P/description/versions/1"));
+        mvc.perform(get("/api/v1/products/P/description/versions/1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.versionCount").value(1))
+                .andExpect(jsonPath("$._links.versions.href").value("/api/v1/products/P/description/versions"));
+        mvc.perform(get("/api/v1/products/NONE/structured-data/versions")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/products/NONE/description/versions")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void categoriesCanBeBrowsedEditedAndExported() throws Exception {
+        mvc.perform(get("/api/v1/categories")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("1")).andExpect(jsonPath("$[0].children").value(1));
+        mvc.perform(get("/api/v1/categories").param("parent", "2")).andExpect(jsonPath("$", hasSize(2)));
+        mvc.perform(get("/api/v1/categories").param("q", "etui")).andExpect(jsonPath("$[0].id").value("4"));
+        mvc.perform(get("/api/v1/categories").param("parent", " ").param("q", " "))
+                .andExpect(jsonPath("$[0].id").value("1"));
+
+        mvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\": \"330001\", \"parentId\": \"3\", \"name\": \"Szkła na aparat\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "/api/v1/categories/330001"))
+                .andExpect(jsonPath("$.leaf").value(true));
+        mvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\": \"9\", \"parentId\": \"\", \"name\": \"Dom\", \"leaf\": false}"))
+                .andExpect(jsonPath("$.parentId").doesNotExist()).andExpect(jsonPath("$.leaf").value(false));
+        mvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\": \"10\", \"name\": \"Ogród\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/categories").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\": \"9\", \"name\": \"Dom\"}"))
+                .andExpect(status().isConflict());
+
+        mvc.perform(patch("/api/v1/categories/2").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Telefony\"}"))
+                .andExpect(jsonPath("$.path").value("Elektronika > Telefony"))
+                .andExpect(jsonPath("$.leaf").value(false));
+        mvc.perform(patch("/api/v1/categories/4").contentType(MediaType.APPLICATION_JSON).content("{\"leaf\": false}"))
+                .andExpect(jsonPath("$.name").value("Etui")).andExpect(jsonPath("$.leaf").value(false));
+        mvc.perform(post("/api/v1/categories/2:retire")).andExpect(jsonPath("$.retired").value(true));
+        mvc.perform(post("/api/v1/categories/2:restore")).andExpect(jsonPath("$.retired").value(false));
+
+        mvc.perform(get("/api/v1/categories:export")).andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString("categories.json")))
+                .andExpect(jsonPath("$[0].parent").doesNotExist())
+                .andExpect(jsonPath("$[?(@.id == '3')].parent.id").value("2"));
+    }
+
+    @Test
+    void stageDefaultsCanBeSavedTogether() throws Exception {
+        mvc.perform(put("/api/v1/llm-defaults").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"DESCRIPTION\": \"vision\", \"POLISH\": null, \"VISION\": \"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.DESCRIPTION").value("vision"))
+                .andExpect(jsonPath("$.POLISH").doesNotExist());
+        mvc.perform(put("/api/v1/llm-defaults").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"VISION\": \"polisher\", \"EXTRACTION\": \"writer\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/llm-defaults").contentType(MediaType.APPLICATION_JSON).content("{\"NOPE\": \"x\"}"))
+                .andExpect(status().isBadRequest());
+        org.assertj.core.api.Assertions.assertThat(world.llmAdmin.stageDefaults())
+                .containsEntry(pl.descgen.core.llm.LlmStage.EXTRACTION, "vision");
     }
 }

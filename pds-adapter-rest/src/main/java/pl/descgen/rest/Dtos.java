@@ -322,6 +322,42 @@ final class Dtos {
     }
 
     /**
+     * A new category.
+     *
+     * @param id       category id, the Allegro id for real categories
+     * @param parentId parent, absent for a root
+     * @param name     display name
+     * @param leaf     whether offers can use it; true when absent
+     */
+    @Schema(description = "A category to add. A leaf parent stops being a leaf.")
+    record CategoryCreateRequest(
+            @Schema(description = "Category id; use the Allegro id.", example = "330001",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String id,
+            @Schema(description = "Parent category id; absent for a root.", example = "10532")
+            @Nullable String parentId,
+            @Schema(description = "Display name; must not contain '>'.", example = "Szkła na aparat",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            String name,
+            @Schema(description = "Whether offers can use it. Default true.", example = "true")
+            @Nullable Boolean leaf) {
+    }
+
+    /**
+     * Changes to a category; absent fields keep their value.
+     *
+     * @param name new name; paths below it change too
+     * @param leaf new leaf flag; a category with active subcategories cannot be a leaf
+     */
+    @Schema(description = "Changes to a category; absent fields keep their value.")
+    record CategoryUpdateRequest(
+            @Schema(description = "New name; paths below it change too.", example = "Folie i szkła ochronne")
+            @Nullable String name,
+            @Schema(description = "Whether offers can use it.", example = "true")
+            @Nullable Boolean leaf) {
+    }
+
+    /**
      * Stage default.
      *
      * @param model model name

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Template')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="card">
+        <nav class="crumbs"><a href="/admin/templates">Templates</a></nav>
+        <h2>
+            <span th:text="${template.titleTemplate()}"></span>
+            <span class="pill warn" th:if="${template.retired()}">retired</span>
+        </h2>
+        <table>
+            <tr><th>Category</th>
+                <td><a th:href="@{/admin/categories(id=${template.categoryId().value()})}"
+                       th:text="${template.categoryId().value()}"></a></td></tr>
+            <tr><th>Placeholders</th>
+                <td><code th:each="k : ${template.placeholderKeys()}" th:text="'{{' + ${k} + '}} '"></code></td></tr>
+            <tr><th>Version</th><td th:text="${template.version()}"></td></tr>
+            <tr><th>Created</th><td th:text="${template.createdAt()}"></td></tr>
+            <tr><th>Fingerprint</th><td><code th:text="${template.fingerprint()}"></code></td></tr>
+            <tr><th>Prompt version</th><td><code th:text="${template.promptVersionId()}"></code></td></tr>
+            <tr><th>Made from description</th><td><code th:text="${template.sourceDescriptionId()}"></code></td></tr>
+            <tr><th>JSON</th><td><a th:href="@{/api/v1/templates/{id}(id=${template.id()})}">open</a></td></tr>
+        </table>
+        <form method="post" th:unless="${template.retired()}"
+              th:action="@{/admin/templates/{id}/retire(id=${template.id()})}">
+            <p class="muted">Retire it if it reads wrong: siblings stop reusing it and the next description of the
+                collection writes a new one.</p>
+            <button>Retire template</button>
+        </form>
+    </section>
+    <section class="card">
+        <h2>Sections</h2>
+        <p class="muted">Placeholders such as <code>{{model}}</code> are filled with each product's values. Images belong
+            to the product the template came from, so only their places are shown.</p>
+        <div class="preview" th:utext="${preview}"></div>
+        <h3>GPSR</h3>
+        <pre th:text="${template.gpsr().safetyInformationPl()}" style="white-space:pre-wrap"></pre>
+    </section>
+</main>
+</body>
+</html>

@@ -8,6 +8,7 @@ import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.job.JobRequest;
 import pl.descgen.core.job.JobTicket;
 import pl.descgen.core.product.StructuredData;
+import pl.descgen.core.product.StructuredDataSummary;
 
 /** Structured data: extraction, reads and manual corrections. */
 public interface StructuredDataUseCases {
@@ -17,6 +18,9 @@ public interface StructuredDataUseCases {
     StructuredData latest(ExternalId externalId);
 
     StructuredData version(ExternalId externalId, int version);
+
+    /** Version history, newest first; a product without structured data is not found. */
+    List<StructuredDataSummary> versions(ExternalId externalId);
 
     /**
      * Sets or removes facts as a new version. An empty optional removes the key.

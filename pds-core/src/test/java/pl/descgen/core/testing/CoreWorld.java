@@ -110,7 +110,7 @@ public final class CoreWorld {
         descriptionService = new DescriptionService(descriptions, structured, galleries, submitter);
         llmAdmin = new LlmAdminService(endpoints, models, defaults, llm);
         promptAdmin = new PromptAdminService(prompts, categories, promptResolver, ids, clock);
-        categoryAdmin = new CategoryAdminService(categories, staging, submitter, variantKeyResolver);
+        categoryAdmin = new CategoryAdminService(categories, staging, submitter, variantKeyResolver, clock);
         templateAdmin = new TemplateAdminService(templates);
         jobQueries = new JobQueryService(queue);
     }

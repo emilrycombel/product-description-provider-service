@@ -154,6 +154,18 @@ public final class LlmAdminService implements LlmAdministration {
 
     @Override
     public void setStageDefault(LlmStage stage, String modelName) {
+        checkStageDefault(stage, modelName);
+        defaults.set(stage, modelName);
+    }
+
+    @Override
+    public void setStageDefaults(Map<LlmStage, Optional<String>> changes) {
+        changes.forEach((stage, model) -> model.ifPresent(name -> checkStageDefault(stage, name)));
+        changes.forEach((stage, model) -> model.ifPresentOrElse(name -> defaults.set(stage, name),
+                () -> defaults.clear(stage)));
+    }
+
+    private void checkStageDefault(LlmStage stage, String modelName) {
         LlmModel model = models.find(modelName)
                 .orElseThrow(() -> new InvalidInputException("UNKNOWN_MODEL",
                         "model '" + modelName + "' does not exist"));
@@ -161,7 +173,6 @@ public final class LlmAdminService implements LlmAdministration {
             throw new InvalidInputException("MISSING_CAPABILITY",
                     "model '" + modelName + "' lacks " + stage.requiredCapabilities() + " needed by " + stage);
         }
-        defaults.set(stage, modelName);
     }
 
     @Override

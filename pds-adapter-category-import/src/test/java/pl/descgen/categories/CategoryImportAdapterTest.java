@@ -40,6 +40,21 @@ class CategoryImportAdapterTest {
     }
 
     @Test
+    void readsTheRetiredFlagOfExportedTrees() {
+        String exported = "[{\"id\":\"1\",\"name\":\"Elektronika\",\"parent\":null,\"leaf\":false,"
+                + "\"retired\":false},"
+                + "{\"id\":\"2\",\"name\":\"Stare\",\"parent\":{\"id\":\"1\"},\"leaf\":true,\"retired\":true},"
+                + "{\"id\":\"3\",\"name\":\"Nowe\",\"parent\":{\"id\":\"1\"},\"leaf\":true,\"retired\":null}]";
+
+        assertThat(reader.read(in(exported))).containsExactly(new CategoryRecord("1", null, "Elektronika", false),
+                new CategoryRecord("2", "1", "Stare", true, true), new CategoryRecord("3", "1", "Nowe", true));
+        assertThatThrownBy(() -> reader.read(in("[{\"id\":\"1\",\"name\":\"a\",\"retired\":\"yes\"}]")))
+                .hasMessageContaining("retired must be true or false");
+        assertThatThrownBy(() -> reader.read(in("[{\"id\":\"1\",\"name\":\"a\",\"leaf\":1}]")))
+                .hasMessageContaining("leaf must be true or false");
+    }
+
+    @Test
     void rejectsBrokenEntries() {
         assertThatThrownBy(() -> reader.read(in("[{\"id\":\"1\"}]"))).hasMessageContaining("needs id and name");
         assertThatThrownBy(() -> reader.read(in("{\"id\":\"1\",\"name\":\"a\"}\nnot json")))

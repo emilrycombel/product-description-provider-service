@@ -177,10 +177,10 @@ class RestMappingTest {
                 "hash", UUID.randomUUID(), "d@1", template, draft.title(), draft.sections(), draft.gpsr(),
                 List.of(), new GenerationInfo(Map.of(LlmStage.DESCRIPTION, "m"), true, true, 0), NOW);
 
-        Map<String, Object> links = links(Responses.description(new DescriptionView(d, true, 3, Map.of())));
+        Map<String, Object> links = links(Responses.description(new DescriptionView(d, true, 3, Map.of(), 2)));
 
         assertThat(links).containsKeys("latest-structured-data", "template");
-        assertThat(links(Responses.description(new DescriptionView(d, false, 1, Map.of()))))
+        assertThat(links(Responses.description(new DescriptionView(d, false, 1, Map.of(), 1))))
                 .containsKey("template").doesNotContainKey("latest-structured-data");
     }
 

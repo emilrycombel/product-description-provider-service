@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jooq.DSLContext;
 import org.jooq.Record1;
 import org.jooq.Record;
@@ -16,6 +17,7 @@ import org.jooq.impl.DSL;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.category.CategoryNode;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.port.out.CategoryMemory;
@@ -28,6 +30,11 @@ import pl.descgen.core.prompt.PromptVersion;
 public final class JooqCatalogRepositories implements CategoryRepository, CategoryMemory, PromptRepository {
 
     static final int MAX_CHAIN_DEPTH = 32;
+    /** Advisory lock key serialising category edits and imports ("PDS-CATS" in ASCII). */
+    static final long CATEGORY_TREE_LOCK = 0x5044_532D_4341_5453L;
+
+    /** The transaction of the category edit running on this thread, if any; see {@link #exclusively}. */
+    private static final ThreadLocal<@Nullable DSLContext> EDIT = new ThreadLocal<>();
 
     private final DSLContext dsl;
 
@@ -37,9 +44,37 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
 
     // ---- categories ----
 
+    /** The transaction of the edit running on this thread under {@link #exclusively}, else the shared context. */
+    private DSLContext ctx() {
+        DSLContext locked = EDIT.get();
+        return locked == null ? dsl : locked;
+    }
+
+    @Override
+    public <T> T exclusively(Supplier<T> work) {
+        if (EDIT.get() != null) {
+            return work.get();
+        }
+        return dsl.transactionResult(cfg -> {
+            DSLContext tx = DSL.using(cfg);
+            lockTree(tx);
+            EDIT.set(tx);
+            try {
+                return work.get();
+            } finally {
+                EDIT.remove();
+            }
+        });
+    }
+
+    /** Waits for the category-tree lock, held until the transaction ends; edits and imports take it. */
+    private static void lockTree(DSLContext tx) {
+        tx.execute("select pg_advisory_xact_lock(?)", CATEGORY_TREE_LOCK);
+    }
+
     @Override
     public Optional<Category> find(CategoryId id) {
-        return dsl.select().from(Db.Category.T).where(Db.Category.ID.eq(id.value()))
+        return ctx().select().from(Db.Category.T).where(Db.Category.ID.eq(id.value()))
                 .fetchOptional(JooqCatalogRepositories::toCategory);
     }
 
@@ -48,7 +83,7 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
         List<CategoryId> out = new ArrayList<>();
         @Nullable String current = id.value();
         while (current != null && out.size() < MAX_CHAIN_DEPTH) {
-            Optional<Record1<String>> row = dsl.select(Db.Category.PARENT_ID).from(Db.Category.T)
+            Optional<Record1<String>> row = ctx().select(Db.Category.PARENT_ID).from(Db.Category.T)
                     .where(Db.Category.ID.eq(current))
                     .fetchOptional();
             if (row.isEmpty()) {
@@ -62,7 +97,7 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
 
     @Override
     public List<Category> assignableLeaves() {
-        return dsl.select().from(Db.Category.T)
+        return ctx().select().from(Db.Category.T)
                 .where(Db.Category.LEAF.isTrue().and(Db.Category.RETIRED.isFalse()))
                 .orderBy(Db.Category.PATH)
                 .fetch(JooqCatalogRepositories::toCategory);
@@ -70,8 +105,9 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
 
     @Override
     public ImportStats replaceAll(List<Category> categories, Instant now) {
-        return dsl.transactionResult(cfg -> {
+        return ctx().transactionResult(cfg -> {
             DSLContext tx = DSL.using(cfg);
+            lockTree(tx);
             Map<CategoryId, Category> existing = new HashMap<>();
             tx.select().from(Db.Category.T).fetch(JooqCatalogRepositories::toCategory)
                     .forEach(c -> existing.put(c.id(), c));
@@ -84,23 +120,7 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
                 } else if (!before.equals(c)) {
                     updated++;
                 }
-                String parent = c.parentId() == null ? null : c.parentId().value();
-                tx.insertInto(Db.Category.T)
-                        .set(Db.Category.ID, c.id().value())
-                        .set(Db.Category.PARENT_ID, parent)
-                        .set(Db.Category.NAME, c.name())
-                        .set(Db.Category.PATH, c.path())
-                        .set(Db.Category.LEAF, c.leaf())
-                        .set(Db.Category.RETIRED, false)
-                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
-                        .onConflict(Db.Category.ID).doUpdate()
-                        .set(Db.Category.PARENT_ID, parent)
-                        .set(Db.Category.NAME, c.name())
-                        .set(Db.Category.PATH, c.path())
-                        .set(Db.Category.LEAF, c.leaf())
-                        .set(Db.Category.RETIRED, false)
-                        .set(Db.Category.IMPORTED_AT, Sql.ts(now))
-                        .execute();
+                upsert(tx, c, now);
             }
             // by membership, not by timestamp: two imports at the same instant must still retire omissions
             // one array parameter, not one bind per id: Allegro dumps have tens of thousands of categories
@@ -116,12 +136,55 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
 
     @Override
     public long count() {
-        return dsl.fetchCount(Db.Category.T);
+        return ctx().fetchCount(Db.Category.T);
+    }
+
+    @Override
+    public List<CategoryNode> children(@Nullable CategoryId parent) {
+        var child = Db.Category.T.as("child");
+        var childParent = DSL.field(DSL.name("child", "parent_id"), String.class);
+        var count = DSL.field(DSL.selectCount().from(child).where(childParent.eq(Db.Category.ID)));
+        return ctx().select(Db.Category.ID, Db.Category.PARENT_ID, Db.Category.NAME, Db.Category.PATH,
+                        Db.Category.LEAF, Db.Category.RETIRED, count.as("children"))
+                .from(Db.Category.T)
+                .where(parent == null ? Db.Category.PARENT_ID.isNull() : Db.Category.PARENT_ID.eq(parent.value()))
+                .orderBy(Db.Category.NAME, Db.Category.ID)
+                .fetch(r -> new CategoryNode(toCategory(r), r.get("children", Integer.class)));
+    }
+
+    @Override
+    public List<Category> descendants(CategoryId id) {
+        var tree = DSL.name("tree");
+        var treeId = DSL.field(DSL.name("tree", "id"), String.class);
+        var below = DSL.withRecursive(tree.fields("id").as(
+                        DSL.select(Db.Category.ID).from(Db.Category.T).where(Db.Category.PARENT_ID.eq(id.value()))
+                                .unionAll(DSL.select(Db.Category.ID).from(Db.Category.T)
+                                        .join(DSL.table(tree)).on(Db.Category.PARENT_ID.eq(treeId)))))
+                .select(treeId).from(DSL.table(tree));
+        return ctx().select().from(Db.Category.T).where(Db.Category.ID.in(below))
+                .orderBy(Db.Category.PATH)
+                .fetch(JooqCatalogRepositories::toCategory);
+    }
+
+    @Override
+    public List<Category> all() {
+        return ctx().select().from(Db.Category.T).orderBy(Db.Category.PATH)
+                .fetch(JooqCatalogRepositories::toCategory);
+    }
+
+    @Override
+    public void saveAll(List<Category> categories, Instant now) {
+        ctx().transaction(cfg -> {
+            DSLContext tx = DSL.using(cfg);
+            for (Category c : categories) {
+                upsert(tx, c, now);
+            }
+        });
     }
 
     @Override
     public Optional<Set<String>> findVariantKeys(CategoryId id) {
-        return dsl.select(Db.VariantKeys.KEYS).from(Db.VariantKeys.T)
+        return ctx().select(Db.VariantKeys.KEYS).from(Db.VariantKeys.T)
                 .where(Db.VariantKeys.CATEGORY_ID.eq(id.value()))
                 .fetchOptional(Db.VariantKeys.KEYS)
                 .map(Set::of);
@@ -130,7 +193,7 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
     @Override
     public void setVariantKeys(CategoryId id, Set<String> keys) {
         String[] sorted = keys.stream().sorted().toArray(String[]::new);
-        dsl.insertInto(Db.VariantKeys.T)
+        ctx().insertInto(Db.VariantKeys.T)
                 .set(Db.VariantKeys.CATEGORY_ID, id.value())
                 .set(Db.VariantKeys.KEYS, sorted)
                 .onConflict(Db.VariantKeys.CATEGORY_ID).doUpdate().set(Db.VariantKeys.KEYS, sorted)
@@ -139,7 +202,28 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
 
     @Override
     public void clearVariantKeys(CategoryId id) {
-        dsl.deleteFrom(Db.VariantKeys.T).where(Db.VariantKeys.CATEGORY_ID.eq(id.value())).execute();
+        ctx().deleteFrom(Db.VariantKeys.T).where(Db.VariantKeys.CATEGORY_ID.eq(id.value())).execute();
+    }
+
+    /** Inserts the category or overwrites every column of the stored one. */
+    private static void upsert(DSLContext tx, Category c, Instant now) {
+        String parent = c.parentId() == null ? null : c.parentId().value();
+        tx.insertInto(Db.Category.T)
+                .set(Db.Category.ID, c.id().value())
+                .set(Db.Category.PARENT_ID, parent)
+                .set(Db.Category.NAME, c.name())
+                .set(Db.Category.PATH, c.path())
+                .set(Db.Category.LEAF, c.leaf())
+                .set(Db.Category.RETIRED, c.retired())
+                .set(Db.Category.IMPORTED_AT, Sql.ts(now))
+                .onConflict(Db.Category.ID).doUpdate()
+                .set(Db.Category.PARENT_ID, parent)
+                .set(Db.Category.NAME, c.name())
+                .set(Db.Category.PATH, c.path())
+                .set(Db.Category.LEAF, c.leaf())
+                .set(Db.Category.RETIRED, c.retired())
+                .set(Db.Category.IMPORTED_AT, Sql.ts(now))
+                .execute();
     }
 
     private static Category toCategory(Record r) {

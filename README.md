@@ -163,7 +163,10 @@ cannot place them.
 ### Categories
 
 Categories come from an Allegro category dump that you import, so the service needs no Allegro
-API access. Only leaf categories are assignable. When extraction is not given a category:
+API access. Only leaf categories are assignable. You can also add, rename, retire and restore
+categories in the admin UI or the API, for example to add levels your dump lacks. Those edits
+last until the next import, which makes the tree match the dump again; download the tree
+(`GET /categories:export`) and import that file instead to keep them. When extraction is not given a category:
 
 1. The extraction model gives 2–5 Polish keyword phrases a buyer would use ("szkło hartowane",
    "etui na telefon"). Allegro category names are Polish, so supplier titles in other languages
@@ -309,12 +312,13 @@ curl -X PUT localhost:8080/api/v1/llm-models/bielik -H 'Content-Type: applicatio
 # ...check what really works...
 curl -X POST 'localhost:8080/api/v1/llm-models/qwen-vl:test'
 
-# ...and the stage defaults (VISION and CATEGORY fall back to EXTRACTION)
-for stage in EXTRACTION DESCRIPTION; do
-  curl -X PUT localhost:8080/api/v1/llm-defaults/$stage -H 'Content-Type: application/json' -d '{"model": "qwen-vl"}'
-done
-curl -X PUT localhost:8080/api/v1/llm-defaults/POLISH -H 'Content-Type: application/json' -d '{"model": "bielik"}'
+# ...and the stage defaults in one request (VISION and CATEGORY fall back to EXTRACTION)
+curl -X PUT localhost:8080/api/v1/llm-defaults -H 'Content-Type: application/json' \
+  -d '{"EXTRACTION": "qwen-vl", "DESCRIPTION": "qwen-vl", "POLISH": "bielik"}'
 ```
+
+Every model is checked before anything changes, so one wrong name changes nothing. `null`
+clears a stage; stages you leave out keep their default.
 
 ### 2. (Optional) Add a category prompt
 
@@ -420,12 +424,14 @@ All paths start with `/api/v1`. JSON responses carry HAL `_links`. See
 |---|---|---|
 | `PUT` | `/products/{externalId}/structured-data` | Extract structured data from supplier sources → `202` job |
 | `GET` | `/products/{externalId}/structured-data` | Latest structured data |
+| `GET` | `/products/{externalId}/structured-data/versions` | Version history, newest first, with counts |
 | `GET` | `/products/{externalId}/structured-data/versions/{version}` | One version |
 | `PATCH` | `/products/{externalId}/structured-data` | Correct facts (JSON Merge Patch) → new version |
 | `PUT` | `/products/{externalId}/category` | Set the category → new version |
 | `PUT` | `/products/{externalId}/images/{imageId}/gallery-url` | Set an image's Allegro gallery URL |
 | `PUT` | `/products/{externalId}/description` | Generate a description → `202` job (`?model=` shorthand) |
 | `GET` | `/products/{externalId}/description` | Latest description (`?format=hal\|allegro\|html`) |
+| `GET` | `/products/{externalId}/description/versions` | Description history, newest first; `count` is the number of versions |
 | `GET` | `/products/{externalId}/description/versions/{version}` | One description version (same formats) |
 
 ### Jobs
@@ -446,6 +452,7 @@ All paths start with `/api/v1`. JSON responses carry HAL `_links`. See
 | `GET` / `PUT` / `DELETE` | `/llm-models/{name}` | Read, create or update, delete (refused while it is a stage default) |
 | `POST` | `/llm-models/{name}:test` | Probe connectivity, JSON mode, JSON schema and vision |
 | `GET` | `/llm-defaults` | Default model per stage |
+| `PUT` | `/llm-defaults` | Set or clear several stage defaults at once (`{"STAGE": "model" or null}`) |
 | `PUT` / `DELETE` | `/llm-defaults/{stage}` | Set or clear a stage default |
 
 ### Prompts, categories and templates
@@ -457,6 +464,12 @@ All paths start with `/api/v1`. JSON responses carry HAL `_links`. See
 | `GET` | `/prompts/{name}/versions/{version}` | One version |
 | `POST` | `/prompts/{name}:make-default` | Make it the stage default |
 | `POST` | `/categories:import` | Import the category dump (multipart `file`, or the dump as the body) → `202` job |
+| `GET` | `/categories?parent=` | Children of `parent` (roots without it), each with its number of children |
+| `GET` | `/categories?q=&limit=` | Search by name (case-insensitive) or exact id |
+| `POST` | `/categories` | Add a category (`id`, `parentId`, `name`, `leaf`) |
+| `PATCH` | `/categories/{id}` | Rename (paths below follow) or change `leaf` |
+| `POST` | `/categories/{id}:retire` / `:restore` | Retire it with everything below / restore one category |
+| `GET` | `/categories:export` | The whole tree in the import format |
 | `GET` | `/categories/{id}` | One category with its path |
 | `PUT` / `DELETE` | `/categories/{id}/prompt` | Assign / remove the category's description prompt |
 | `GET` | `/categories/{id}/effective-prompt` | The prompt that applies, and where it is inherited from |
@@ -570,11 +583,17 @@ URL:
 
 `/admin` is a small server-rendered UI for the same operations:
 
-- **LLM**: endpoints, models (with *Test*), stage defaults and the server's model list.
+- **Models**: endpoints, models (with *Test*), the server's model list, and every stage default
+  in one form with one *Save*.
 - **Prompts**: create, version and make default.
-- **Categories**: import a dump, search, assign prompts and edit variant keys.
-- **Products**: look up a product and see its structured data, conflicts, images and the
-  description preview.
+- **Categories**: browse the tree level by level with subcategory counts and a breadcrumb,
+  search by name, add, rename, mark as leaf, retire and restore; assign prompts, edit variant
+  keys, import a dump and download the current tree.
+- **Templates**: every collection template with its placeholders, a preview of its sections and
+  a *Retire* button.
+- **Products**: structured data, conflicts, images and the description preview. Both the
+  structured data and the description show all their versions; click one to view it, and the
+  description says which version of how many it is.
 - **Jobs**: recent jobs and their errors.
 
 ## Operations

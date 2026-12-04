@@ -32,6 +32,13 @@
             <Class name="pl.descgen.core.llm.LlmEndpoint"/>
         </Or>
     </Match>
+    <!-- The admin category search lower-cases names and the query so "ładowarki" finds "Ładowarki"; it only
+         filters a list for display, so no security decision depends on the case mapping. -->
+    <Match>
+        <Bug pattern="IMPROPER_UNICODE"/>
+        <Class name="pl.descgen.core.application.CategoryAdminService"/>
+        <Method name="~search|lambda\$search\$\d+"/>
+    </Match>
     <!-- Adapters translate library failures into domain exceptions at the boundary by design, and the
          category import removes its upload on any failure and rethrows the original exception. -->
     <Match>

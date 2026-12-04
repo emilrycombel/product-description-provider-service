@@ -22,6 +22,18 @@
         .muted { color: #57606a; font-size: 13px; }
         .preview { border: 1px dashed #d0d7de; padding: 12px; background: #fff; }
         code { font-size: 12px; }
+        .versions a { margin-left: 6px; padding: 1px 7px; border: 1px solid #d0d7de; border-radius: 10px; text-decoration: none; font-size: 13px; }
+        .versions a.current { background: #24292f; color: #fff; border-color: #24292f; }
+        .notice { background: #fff8c5; border: 1px solid #d4a72c; padding: 6px 10px; border-radius: 6px; }
+        .crumbs { margin-bottom: 8px; font-size: 14px; }
+        .crumbs a { margin-right: 8px; }
+        .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+        .toolbar .right { margin-left: auto; }
+        .pill { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #ddf4ff; color: #0969da; }
+        .pill.warn { background: #fff1e5; color: #bc4c00; }
+        tr.retired td { color: #8c959f; }
+        .stage { margin: 6px 0; }
+        .stage label { display: inline-block; width: 8em; font-weight: 600; }
     </style>
 </head>
 <body>
@@ -31,6 +43,7 @@
     <a href="/admin/llm">Models</a>
     <a href="/admin/prompts">Prompts</a>
     <a href="/admin/categories">Categories</a>
+    <a href="/admin/templates">Templates</a>
     <a href="/admin/products">Products</a>
     <a href="/admin/jobs">Jobs</a>
     <span class="warn">Internal service · no authentication</span>

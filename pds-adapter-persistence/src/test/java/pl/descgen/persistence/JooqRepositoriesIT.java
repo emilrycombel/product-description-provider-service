@@ -2,6 +2,7 @@ package pl.descgen.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.net.URI;
 import java.time.Duration;
@@ -25,6 +26,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
+import pl.descgen.core.category.CategoryNode;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.description.Description;
@@ -130,6 +132,56 @@ class JooqRepositoriesIT {
     }
 
     @Test
+    void categoriesCanBeBrowsedSearchedAndEditedInPlace() {
+        JooqCatalogRepositories catalog = catalog();
+        catalog.saveAll(List.of(new Category(CategoryId.of("5"), CategoryId.of("4"), "Łańcuszki do etui",
+                "Elektronika > Telefony > Etui > Łańcuszki do etui", true, false)), now);
+
+        assertThat(catalog.children(null)).extracting(n -> n.category().id().value(), CategoryNode::children)
+                .containsExactly(tuple("1", 1));
+        assertThat(catalog.children(CategoryId.of("2"))).extracting(n -> n.category().name(), CategoryNode::children)
+                .containsExactly(tuple("Etui", 1), tuple("Szkła hartowane", 0));
+        assertThat(catalog.descendants(CategoryId.of("2"))).extracting(c -> c.id().value())
+                .containsExactly("4", "5", "3");
+        assertThat(catalog.descendants(CategoryId.of("3"))).isEmpty();
+        assertThat(catalog.all()).hasSize(5).first().satisfies(c -> assertThat(c.parentId()).isNull());
+
+        catalog.saveAll(List.of(new Category(CategoryId.of("4"), CategoryId.of("2"), "Etui i pokrowce",
+                "Elektronika > Telefony > Etui i pokrowce", false, true)), now);
+        assertThat(catalog.find(CategoryId.of("4"))).hasValueSatisfying(c -> {
+            assertThat(c.name()).isEqualTo("Etui i pokrowce");
+            assertThat(c.leaf()).isFalse();
+            assertThat(c.retired()).isTrue();
+        });
+        assertThat(catalog.count()).isEqualTo(5);
+    }
+
+    @Test
+    void categoryEditsRunInOneTransactionAndImportsKeepRetiredFlags() {
+        JooqCatalogRepositories catalog = catalog();
+        Category renamed = new Category(CategoryId.of("2"), CategoryId.of("1"), "Telefony!",
+                "Elektronika > Telefony!", false, false);
+
+        assertThatThrownBy(() -> catalog.exclusively(() -> {
+            catalog.saveAll(List.of(renamed), now);
+            assertThat(catalog.find(CategoryId.of("2"))).contains(renamed);
+            throw new IllegalStateException("edit failed after its write");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(catalog.find(CategoryId.of("2")).orElseThrow().name()).isEqualTo("Telefony");
+
+        int children = catalog.exclusively(() -> catalog.exclusively(
+                () -> catalog.children(CategoryId.of("2")).size()));
+        assertThat(children).isEqualTo(2);
+
+        catalog.replaceAll(List.of(
+                new Category(CategoryId.of("1"), null, "Elektronika", "Elektronika", false, false),
+                new Category(CategoryId.of("3"), CategoryId.of("1"), "Szkła", "Elektronika > Szkła", true, true)),
+                now);
+        assertThat(catalog.find(CategoryId.of("3")).orElseThrow().retired()).isTrue();
+        assertThat(catalog.find(CategoryId.of("1")).orElseThrow().retired()).isFalse();
+    }
+
+    @Test
     void promptsVersionsDefaultsAndAssignments() {
         JooqCatalogRepositories catalog = catalog();
         Prompt first = new Prompt(UUID.randomUUID(), "default-description", LlmStage.DESCRIPTION, true);
@@ -183,6 +235,15 @@ class JooqRepositoriesIT {
         assertThat(products.findLatest(product)).contains(data);
         assertThat(products.findVersion(product, 1)).contains(data);
         assertThat(products.findById(data.id())).contains(data);
+        assertThat(products.versions(product)).singleElement().satisfies(v -> {
+            assertThat(v.version()).isEqualTo(1);
+            assertThat(v.categoryId()).isEqualTo(CategoryId.of("3"));
+            assertThat(v.facts()).isEqualTo(1);
+            assertThat(v.conflicts()).isZero();
+            assertThat(v.warnings()).isEqualTo(1);
+            assertThat(v.createdAt()).isEqualTo(now);
+        });
+        assertThat(products.versions(ExternalId.of("nobody"))).isEmpty();
         assertThat(products.nextVersion(product)).isEqualTo(2);
         assertThat(products.findAll(product)).containsEntry("img-1", "https://a/2.jpg");
         products.replaceAll(product, Map.of("img-2", "https://a/3.jpg"));
@@ -204,6 +265,8 @@ class JooqRepositoriesIT {
 
         assertThat(descriptions.findLatest(product)).contains(description);
         assertThat(descriptions.findVersion(product, 1)).contains(description);
+        assertThat(descriptions.versions(product)).containsExactly(
+                pl.descgen.core.description.DescriptionSummary.of(description));
         assertThat(descriptions.findActive("fp")).contains(template);
         assertThat(descriptions.nextVersion("fp")).isEqualTo(2);
         descriptions.save(template.retire());

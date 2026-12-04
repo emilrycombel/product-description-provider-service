@@ -9,16 +9,22 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -27,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.llm.ApiKey;
 import pl.descgen.core.llm.LlmEndpoint;
@@ -209,6 +216,24 @@ public class AdminController {
         return defaults();
     }
 
+    @Operation(
+            tags = OpenApiDocumentation.TAG_LLM,
+            summary = "Set several stage defaults at once",
+            description = "Stage name to model name; null clears the stage, and stages left out keep their "
+                    + "default. Every model is checked first, so one bad choice changes nothing.")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = ApiExamples.STAGE_DEFAULTS)))
+    @PutMapping(path = "/llm-defaults", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public Map<LlmStage, String> setDefaults(@RequestBody Map<String, @Nullable String> request) {
+        Map<LlmStage, Optional<String>> changes = new EnumMap<>(LlmStage.class);
+        request.forEach((stage, model) -> changes.put(Dtos.parseEnum(LlmStage.class, stage, "stage"),
+                model == null || model.isBlank() ? Optional.empty() : Optional.of(model)));
+        llm.setStageDefaults(changes);
+        return defaults();
+    }
+
     @Operation(tags = OpenApiDocumentation.TAG_LLM, summary = "Clear a stage default")
     @ApiResponses(@ApiResponse(responseCode = "204", description = "Cleared"))
     @DeleteMapping("/llm-defaults/{stage}")
@@ -307,6 +332,100 @@ public class AdminController {
         "application/x-ndjson", MediaType.APPLICATION_OCTET_STREAM_VALUE})
     public ResponseEntity<Map<String, @Nullable Object>> importBody(InputStream body) {
         return ProductController.accepted(categories.submitImport(body));
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_CATEGORIES,
+            summary = "Browse or search categories",
+            description = "With `q`: categories whose id equals it or whose name contains it (at most `limit`). "
+                    + "Otherwise the children of `parent`, or the roots without it, each with its own number of "
+                    + "children. Retired categories are included and marked.")
+    @GetMapping("/categories")
+    public List<Map<String, @Nullable Object>> categories(@RequestParam(required = false) @Nullable String parent,
+            @RequestParam(required = false) @Nullable String q, @RequestParam(defaultValue = "50") int limit) {
+        if (q != null && !q.isBlank()) {
+            return categories.search(q, limit).stream().map(Responses::category).toList();
+        }
+        CategoryId parentId = parent == null || parent.isBlank() ? null : CategoryId.of(parent);
+        return categories.children(parentId).stream().map(Responses::categoryNode).toList();
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_CATEGORIES,
+            summary = "Export the category tree",
+            description = "Every category, retired ones included, in the import format: a JSON array of id, name, "
+                    + "parent.id and leaf, plus retired. Import it again to keep manual edits, since an import "
+                    + "makes the tree match the dump.")
+    @GetMapping(path = "/categories:export", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<List<Map<String, @Nullable Object>>> export() {
+        List<Map<String, @Nullable Object>> out = new ArrayList<>();
+        for (Category c : categories.export()) {
+            Map<String, @Nullable Object> m = new LinkedHashMap<>();
+            m.put("id", c.id().value());
+            m.put("name", c.name());
+            m.put("parent", c.parentId() == null ? null : Map.of("id", c.parentId().value()));
+            m.put("leaf", c.leaf());
+            m.put("retired", c.retired());
+            out.add(m);
+        }
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"categories.json\"")
+                .body(out);
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_CATEGORIES,
+            summary = "Add a category",
+            description = "Manual edits last until the next import, which makes the tree match the dump; export "
+                    + "the tree to keep them. A leaf parent stops being a leaf.")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = ApiExamples.CATEGORY_CREATE)))
+    @ApiResponses(@ApiResponse(responseCode = "201", description = "Created"))
+    @PostMapping(path = "/categories", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, @Nullable Object>> createCategory(
+            @RequestBody Dtos.CategoryCreateRequest request) {
+        String parent = request.parentId();
+        Category created = categories.create(CategoryId.of(request.id()),
+                parent == null || parent.isBlank() ? null : CategoryId.of(parent), request.name(),
+                !Boolean.FALSE.equals(request.leaf()));
+        URI location = URI.create(Responses.API + "/categories/" + Responses.encode(created.id().value()));
+        return ResponseEntity.created(location).body(Responses.category(created));
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_CATEGORIES,
+            summary = "Rename a category or change its leaf flag",
+            description = "A rename updates the paths of every category below it. A category with active "
+                    + "subcategories cannot be a leaf.")
+    @PatchMapping(path = "/categories/{id}", consumes = {MediaType.APPLICATION_JSON_VALUE,
+        "application/merge-patch+json"})
+    public Map<String, @Nullable Object> updateCategory(@PathVariable String id,
+            @RequestBody Dtos.CategoryUpdateRequest request) {
+        Category current = categories.category(CategoryId.of(id));
+        String name = request.name();
+        Boolean leaf = request.leaf();
+        return Responses.category(categories.update(current.id(), name == null ? current.name() : name,
+                leaf == null ? current.leaf() : leaf));
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_CATEGORIES,
+            summary = "Retire a category and everything below it",
+            description = "Retired categories are no longer assignable; products already using them keep them.")
+    @PostMapping("/categories/{id}:retire")
+    public Map<String, @Nullable Object> retireCategory(@PathVariable String id) {
+        return Responses.category(categories.retire(CategoryId.of(id)));
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_CATEGORIES,
+            summary = "Restore a retired category",
+            description = "Only this category; its parent must be active.")
+    @PostMapping("/categories/{id}:restore")
+    public Map<String, @Nullable Object> restoreCategory(@PathVariable String id) {
+        return Responses.category(categories.restore(CategoryId.of(id)));
     }
 
     @Operation(

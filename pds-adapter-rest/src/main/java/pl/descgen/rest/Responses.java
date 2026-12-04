@@ -9,9 +9,11 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.Category;
+import pl.descgen.core.category.CategoryNode;
 import pl.descgen.core.description.Description;
 import pl.descgen.core.description.DescriptionItem;
 import pl.descgen.core.description.DescriptionSection;
+import pl.descgen.core.description.DescriptionSummary;
 import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobTicket;
 import pl.descgen.core.llm.LlmEndpoint;
@@ -19,6 +21,7 @@ import pl.descgen.core.llm.LlmModel;
 import pl.descgen.core.port.in.DescriptionView;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
+import pl.descgen.core.product.StructuredDataSummary;
 import pl.descgen.core.prompt.EffectivePrompt;
 import pl.descgen.core.prompt.Prompt;
 import pl.descgen.core.prompt.PromptVersion;
@@ -143,6 +146,7 @@ final class Responses {
         Map<String, @Nullable Object> out = new LinkedHashMap<>();
         out.put("externalId", d.externalId().value());
         out.put("version", d.version());
+        out.put("versionCount", view.versionCount());
         out.put("status", "READY");
         out.put("language", d.language());
         out.put("stale", view.stale());
@@ -178,6 +182,7 @@ final class Responses {
                 "describedby", new Dtos.Link(base + "/structured-data/versions/" + d.structuredDataVersion(),
                         "structured-data", "application/json"),
                 "latest", Dtos.Link.to(base + "/description"),
+                "versions", Dtos.Link.to(base + "/description/versions"),
                 "alternate", List.of(new Dtos.Link(self + "?format=allegro", "allegro", "application/json"),
                         new Dtos.Link(self + "?format=html", "html", "text/html")));
         if (view.stale()) {
@@ -259,6 +264,56 @@ final class Responses {
         out.put("path", c.path());
         out.put("leaf", c.leaf());
         out.put("retired", c.retired());
+        return out;
+    }
+
+    static Map<String, @Nullable Object> categoryNode(CategoryNode node) {
+        Map<String, @Nullable Object> out = category(node.category());
+        out.put("children", node.children());
+        return out;
+    }
+
+    static Map<String, @Nullable Object> structuredVersions(String externalId, List<StructuredDataSummary> versions) {
+        String base = product(externalId) + "/structured-data/versions/";
+        List<Map<String, @Nullable Object>> items = new ArrayList<>();
+        for (StructuredDataSummary v : versions) {
+            Map<String, @Nullable Object> m = new LinkedHashMap<>();
+            m.put("version", v.version());
+            m.put("createdAt", v.createdAt());
+            m.put("categoryId", v.categoryId() == null ? null : v.categoryId().value());
+            m.put("facts", v.facts());
+            m.put("conflicts", v.conflicts());
+            m.put("warnings", v.warnings());
+            m.put("_links", links("self", Dtos.Link.to(base + v.version())));
+            items.add(m);
+        }
+        return history(externalId, items);
+    }
+
+    static Map<String, @Nullable Object> descriptionVersions(String externalId, List<DescriptionSummary> versions) {
+        String base = product(externalId);
+        List<Map<String, @Nullable Object>> items = new ArrayList<>();
+        for (DescriptionSummary v : versions) {
+            Map<String, @Nullable Object> m = new LinkedHashMap<>();
+            m.put("version", v.version());
+            m.put("createdAt", v.createdAt());
+            m.put("title", v.title());
+            m.put("language", v.language());
+            m.put("structuredDataVersion", v.structuredDataVersion());
+            m.put("promptVersion", v.promptLabel());
+            m.put("templateId", v.templateId());
+            m.put("_links", links("self", Dtos.Link.to(base + "/description/versions/" + v.version()),
+                    "describedby", Dtos.Link.to(base + "/structured-data/versions/" + v.structuredDataVersion())));
+            items.add(m);
+        }
+        return history(externalId, items);
+    }
+
+    private static Map<String, @Nullable Object> history(String externalId, List<Map<String, @Nullable Object>> items) {
+        Map<String, @Nullable Object> out = new LinkedHashMap<>();
+        out.put("externalId", externalId);
+        out.put("count", items.size());
+        out.put("versions", items);
         return out;
     }
 
