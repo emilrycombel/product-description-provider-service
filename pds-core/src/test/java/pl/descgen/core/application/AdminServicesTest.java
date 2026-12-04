@@ -258,7 +258,7 @@ class AdminServicesTest {
         assertThat(world.llmAdmin.saveEndpoint(local).apiKey()).isNotNull();
         // an explicit opt-in for a trusted network
         LlmAdminService trusting = new LlmAdminService(world.endpoints, world.models, world.defaults, world.llm,
-                true);
+                world.llmConfigFiles, true);
         assertThat(trusting.saveEndpoint(remoteHttp).version()).isEqualTo(1);
         // the stored key is checked too: switching an https endpoint to plain http is refused
         world.llmAdmin.saveEndpoint(openAi(new ApiKey("sk-2")));

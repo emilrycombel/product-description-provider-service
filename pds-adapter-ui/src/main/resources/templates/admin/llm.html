@@ -9,6 +9,14 @@
     <section class="card">
         <p class="toolbar"><a href="/api/v1/llm-config:export">Download the models configuration</a>
             <span class="muted">— endpoints, models and stage defaults as JSON; API keys are never included</span></p>
+        <form method="post" action="/admin/llm/import" enctype="multipart/form-data" class="toolbar">
+            <input type="file" name="file" accept="application/json,.json" required>
+            <button>Import a models configuration</button>
+        </form>
+        <p class="muted">An import only adds: endpoints and models whose names are not here yet, and defaults for
+            stages without one. What is already here is kept as it is. Downloads carry no API keys or header values:
+            add <code>"apiKey"</code> to an endpoint in the file (required for OpenAI), or enter keys afterwards by
+            saving the endpoint again. A file that could only be imported in part changes nothing.</p>
     </section>
 
     <section class="card">

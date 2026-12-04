@@ -46,7 +46,7 @@ class RestApiTest {
                         new ProductController(world.structuredService, world.descriptionService),
                         new AdminController(world.jobQueries, world.llmAdmin, world.promptAdmin, world.categoryAdmin,
                                 world.templateAdmin),
-                        new PromptController(world.promptAdmin))
+                        new PromptController(world.promptAdmin), new LlmConfigController(world.llmAdmin))
                 .setControllerAdvice(new ProblemHandler())
                 .build();
     }
@@ -376,15 +376,26 @@ class RestApiTest {
     }
 
     @Test
-    void modelsConfigurationExportsWithoutSecrets() throws Exception {
+    void modelsConfigurationTravelsAsAFile() throws Exception {
         mvc.perform(get("/api/v1/llm-config:export")).andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", containsString("models-config.json")))
-                .andExpect(jsonPath("$.endpoints[0].name").exists())
-                .andExpect(jsonPath("$.endpoints[0].hasApiKey").exists())
-                .andExpect(jsonPath("$.endpoints[0].apiKey").doesNotExist())
-                .andExpect(jsonPath("$.endpoints[0]._links").doesNotExist())
-                .andExpect(jsonPath("$.endpoints[0].version").doesNotExist())
-                .andExpect(jsonPath("$.models[0].remoteModelId").exists())
-                .andExpect(jsonPath("$.stageDefaults.EXTRACTION").value("vision"));
+                .andExpect(header().string("Content-Disposition", containsString("models-config.json")));
+        org.assertj.core.api.Assertions.assertThat(world.llmConfigFiles.written).isNotNull();
+
+        world.llmConfigFiles.toRead = new pl.descgen.core.llm.LlmConfiguration(List.of(),
+                List.of(new pl.descgen.core.llm.LlmModel("extra", "lmstudio", "extra-model",
+                        pl.descgen.core.llm.ModelParameters.DEFAULT, java.util.Set.of(), 0)),
+                Map.of(pl.descgen.core.llm.LlmStage.CATEGORY, "extra",
+                        pl.descgen.core.llm.LlmStage.EXTRACTION, "extra"));
+        mvc.perform(post("/api/v1/llm-config:import").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.modelsCreated[0]").value("extra"))
+                .andExpect(jsonPath("$.defaultsSet.CATEGORY").value("extra"))
+                .andExpect(jsonPath("$.kept[0]").value("default EXTRACTION (vision)"))
+                .andExpect(jsonPath("$.secretsToEnter").isEmpty());
+        byte[] file = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        mvc.perform(multipart("/api/v1/llm-config:import").file("file", file))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.modelsCreated").isEmpty())
+                .andExpect(jsonPath("$.kept[0]").value("model extra"));
     }
 }

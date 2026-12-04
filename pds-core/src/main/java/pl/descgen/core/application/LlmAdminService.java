@@ -1,17 +1,27 @@
 package pl.descgen.core.application;
 
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.common.NotFoundException;
+import pl.descgen.core.llm.LlmConfiguration;
 import pl.descgen.core.llm.LlmEndpoint;
+import pl.descgen.core.llm.LlmImportReport;
 import pl.descgen.core.llm.LlmModel;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ProbeResult;
 import pl.descgen.core.llm.ResolvedModel;
 import pl.descgen.core.port.in.LlmAdministration;
+import pl.descgen.core.port.out.LlmConfigurationFormat;
 import pl.descgen.core.port.out.LlmEndpointRepository;
 import pl.descgen.core.port.out.LlmGateway;
 import pl.descgen.core.port.out.LlmModelRepository;
@@ -24,25 +34,29 @@ public final class LlmAdminService implements LlmAdministration {
     private final LlmModelRepository models;
     private final StageDefaultRepository defaults;
     private final LlmGateway llm;
+    private final LlmConfigurationFormat format;
     private final boolean allowKeysOverPlainHttp;
 
     public LlmAdminService(LlmEndpointRepository endpoints, LlmModelRepository models,
-            StageDefaultRepository defaults, LlmGateway llm) {
-        this(endpoints, models, defaults, llm, false);
+            StageDefaultRepository defaults, LlmGateway llm, LlmConfigurationFormat format) {
+        this(endpoints, models, defaults, llm, format, false);
     }
 
     /**
      * Admin service.
      *
+     * @param format                 file format of the configuration export and import
      * @param allowKeysOverPlainHttp accept API keys for plain-http endpoints on other hosts, for a
      *                               trusted internal network only; off by default
      */
     public LlmAdminService(LlmEndpointRepository endpoints, LlmModelRepository models,
-            StageDefaultRepository defaults, LlmGateway llm, boolean allowKeysOverPlainHttp) {
+            StageDefaultRepository defaults, LlmGateway llm, LlmConfigurationFormat format,
+            boolean allowKeysOverPlainHttp) {
         this.endpoints = endpoints;
         this.models = models;
         this.defaults = defaults;
         this.llm = llm;
+        this.format = format;
         this.allowKeysOverPlainHttp = allowKeysOverPlainHttp;
     }
 
@@ -63,13 +77,17 @@ public final class LlmAdminService implements LlmAdministration {
                 .withApiKeyIfAbsent(existing.map(LlmEndpoint::apiKey).orElse(null))
                 .withVersion(existing.map(e -> e.version() + 1).orElse(1));
         // checked after merging the stored key: changing only the URL to http must not leak it either
-        if (toSave.sendsKeyInCleartext() && !allowKeysOverPlainHttp) {
-            throw new InvalidInputException("API_KEY_OVER_HTTP", "endpoint '" + toSave.name()
-                    + "' would send its API key unencrypted to " + toSave.baseUrl().getHost()
+        endpoints.save(keySafe(toSave));
+        return toSave;
+    }
+
+    private LlmEndpoint keySafe(LlmEndpoint endpoint) {
+        if (endpoint.sendsKeyInCleartext() && !allowKeysOverPlainHttp) {
+            throw new InvalidInputException("API_KEY_OVER_HTTP", "endpoint '" + endpoint.name()
+                    + "' would send its API key unencrypted to " + endpoint.baseUrl().getHost()
                     + "; use https, or set pds.llm.allow-api-keys-over-http on a trusted network");
         }
-        endpoints.save(toSave);
-        return toSave;
+        return endpoint;
     }
 
     /** The save-time rule again at use time, for endpoints stored before it or while it was relaxed. */
@@ -178,5 +196,104 @@ public final class LlmAdminService implements LlmAdministration {
     @Override
     public void clearStageDefault(LlmStage stage) {
         defaults.clear(stage);
+    }
+
+    // ---- configuration transfer ----
+
+    @Override
+    public LlmConfiguration exportConfiguration() {
+        return LlmConfiguration.exported(endpoints.list(), models.list(), defaults.findAll());
+    }
+
+    @Override
+    public void exportTo(OutputStream out) {
+        format.write(exportConfiguration(), out);
+    }
+
+    @Override
+    public LlmImportReport importFrom(InputStream in) {
+        return importConfiguration(format.read(in));
+    }
+
+    @Override
+    public LlmImportReport importConfiguration(LlmConfiguration file) {
+        ImportPlan plan = new ImportPlan();
+        planEndpoints(file, plan);
+        planModels(file, plan);
+        planDefaults(file, plan);
+        plan.endpoints.forEach(endpoints::save);
+        plan.models.values().forEach(models::save);
+        plan.defaults.forEach(defaults::set);
+        return new LlmImportReport(plan.endpoints.stream().map(LlmEndpoint::name).toList(),
+                List.copyOf(plan.models.keySet()), plan.defaults, plan.kept, plan.secrets);
+    }
+
+    /** What an import will write, collected before anything is written. */
+    private static final class ImportPlan {
+        final List<LlmEndpoint> endpoints = new ArrayList<>();
+        final Map<String, LlmModel> models = new LinkedHashMap<>();
+        final Map<LlmStage, String> defaults = new EnumMap<>(LlmStage.class);
+        final List<String> kept = new ArrayList<>();
+        final List<String> secrets = new ArrayList<>();
+    }
+
+    private void planEndpoints(LlmConfiguration file, ImportPlan plan) {
+        Set<String> seen = new HashSet<>();
+        for (LlmConfiguration.Endpoint e : file.endpoints()) {
+            if (!seen.add(e.name())) {
+                throw new InvalidInputException("endpoint '" + e.name() + "' appears twice in the file");
+            }
+            if (endpoints.find(e.name()).isPresent()) {
+                plan.kept.add("endpoint " + e.name());
+                continue;
+            }
+            if (e.provider().apiKeyRequired() && e.apiKey() == null) {
+                throw new InvalidInputException("API_KEY_REQUIRED", "endpoint '" + e.name() + "' (" + e.provider()
+                        + ") needs an API key: exports leave keys out, so add \"apiKey\" to it in the file");
+            }
+            plan.endpoints.add(keySafe(e.toEndpoint()));
+            e.missingSecrets().forEach(secret -> plan.secrets.add(e.name() + ": " + secret));
+        }
+    }
+
+    private void planModels(LlmConfiguration file, ImportPlan plan) {
+        Set<String> seen = new HashSet<>();
+        for (LlmModel m : file.models()) {
+            if (!seen.add(m.name())) {
+                throw new InvalidInputException("model '" + m.name() + "' appears twice in the file");
+            }
+            if (models.find(m.name()).isPresent()) {
+                plan.kept.add("model " + m.name());
+                continue;
+            }
+            boolean endpointKnown = endpoints.find(m.endpointName()).isPresent()
+                    || plan.endpoints.stream().anyMatch(e -> e.name().equals(m.endpointName()));
+            if (!endpointKnown) {
+                throw new InvalidInputException("UNKNOWN_ENDPOINT", "model '" + m.name() + "' uses endpoint '"
+                        + m.endpointName() + "', which is neither here nor in the file");
+            }
+            plan.models.put(m.name(), m.withVersion(1));
+        }
+    }
+
+    private void planDefaults(LlmConfiguration file, ImportPlan plan) {
+        Map<LlmStage, String> current = defaults.findAll();
+        file.stageDefaults().forEach((stage, name) -> {
+            String here = current.get(stage);
+            if (here != null) {
+                if (!here.equals(name)) {
+                    plan.kept.add("default " + stage + " (" + here + ")");
+                }
+                return;
+            }
+            LlmModel model = Optional.ofNullable(plan.models.get(name)).or(() -> models.find(name))
+                    .orElseThrow(() -> new InvalidInputException("UNKNOWN_MODEL", "the default for " + stage
+                            + " is model '" + name + "', which is neither here nor in the file"));
+            if (!model.supports(stage.requiredCapabilities())) {
+                throw new InvalidInputException("MISSING_CAPABILITY", "model '" + name + "' lacks "
+                        + stage.requiredCapabilities() + " needed by " + stage);
+            }
+            plan.defaults.put(stage, name);
+        });
     }
 }

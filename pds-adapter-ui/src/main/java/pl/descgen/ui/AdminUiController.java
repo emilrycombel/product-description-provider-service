@@ -38,6 +38,7 @@ import pl.descgen.core.llm.ApiKey;
 import pl.descgen.core.llm.Capability;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmModel;
+import pl.descgen.core.llm.LlmImportReport;
 import pl.descgen.core.llm.LlmProvider;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ModelParameters;
@@ -189,6 +190,32 @@ public class AdminUiController {
         llm.setStageDefaults(changes);
         flash.addFlashAttribute(MESSAGE, "Stage defaults saved");
         return "redirect:/admin/llm";
+    }
+
+    /** Imports a models configuration file; a file that could only be imported in part changes nothing. */
+    @PostMapping("/llm/import")
+    public String importLlmConfig(@RequestParam("file") MultipartFile file, RedirectAttributes flash)
+            throws IOException {
+        LlmImportReport report;
+        try (InputStream in = file.getInputStream()) {
+            report = llm.importFrom(in);
+        }
+        flash.addFlashAttribute(MESSAGE, importSummary(report));
+        return "redirect:/admin/llm";
+    }
+
+    static String importSummary(LlmImportReport report) {
+        StringBuilder out = new StringBuilder("Imported: ").append(report.endpointsCreated().size())
+                .append(" endpoint(s), ").append(report.modelsCreated().size()).append(" model(s), ")
+                .append(report.defaultsSet().size()).append(" stage default(s)");
+        if (!report.kept().isEmpty()) {
+            out.append("; already here, kept as they are: ").append(String.join(", ", report.kept()));
+        }
+        if (!report.secretsToEnter().isEmpty()) {
+            out.append("; not in the file, enter them by editing the endpoint: ")
+                    .append(String.join(", ", report.secretsToEnter()));
+        }
+        return out.toString();
     }
 
     // ---- prompts ----

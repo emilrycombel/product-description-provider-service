@@ -20,7 +20,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.job.JobRequest;
+import pl.descgen.core.llm.LlmConfiguration;
+import pl.descgen.core.llm.LlmModel;
+import pl.descgen.core.llm.LlmProvider;
 import pl.descgen.core.llm.LlmStage;
+import pl.descgen.core.llm.ModelParameters;
 import pl.descgen.core.llm.ModelSelection;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
@@ -287,6 +291,22 @@ class AdminUiControllerTest {
         mvc.perform(multipart("/admin/prompts/import").file("file", new byte[] {'{', '}'}))
                 .andExpect(flash().attribute("message",
                         "Imported: 0 new version(s), 0 category assignment(s); categories not found here: gone"));
+    }
+
+    @Test
+    void importsAModelsConfiguration() throws Exception {
+        world.llmConfigFiles.toRead = new LlmConfiguration(
+                List.of(new LlmConfiguration.Endpoint("lan", LlmProvider.LM_STUDIO,
+                        URI.create("http://localhost:1234/v1"), null, true, Map.of(), List.of("X-Team"),
+                        java.time.Duration.ofSeconds(120), 1)),
+                List.of(new LlmModel("vision", "lan", "other", ModelParameters.DEFAULT, java.util.Set.of(), 0)),
+                Map.of());
+        mvc.perform(multipart("/admin/llm/import").file("file", new byte[] {'{', '}'}))
+                .andExpect(redirectedUrl("/admin/llm"))
+                .andExpect(flash().attribute("message", "Imported: 1 endpoint(s), 0 model(s), 0 stage default(s); "
+                        + "already here, kept as they are: model vision; not in the file, enter them by editing the "
+                        + "endpoint: lan: API key, lan: header X-Team"));
+        Assertions.assertThat(world.llmAdmin.endpoint("lan").timeout()).hasSeconds(120);
     }
 
     @Test
