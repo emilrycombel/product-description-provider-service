@@ -30,7 +30,7 @@ public final class Templatizer {
     /** "1 x Zestaw" in package contents multiplies an item; it is not the pieces count. */
     private static final Pattern MULTIPLIER = Pattern.compile("\\s?[x×](?!\\p{L})");
     /** A token the colour check reads whole: letters and digits, joined by hyphens ("czarno-biały", "czarny2"). */
-    private static final Pattern HYPHEN = Pattern.compile("-");
+    private static final Pattern PART = Pattern.compile("[\\p{L}\\p{N}]+");
     private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*");
 
     /**
@@ -286,8 +286,9 @@ public final class Templatizer {
         List<String> out = new ArrayList<>();
         Matcher m = TOKEN.matcher(text);
         while (m.find()) {
-            for (String part : HYPHEN.split(m.group())) {
-                if (part.toLowerCase(Locale.ROOT).startsWith(colour.stem())) {
+            Matcher part = PART.matcher(m.group());
+            while (part.find()) {
+                if (part.group().toLowerCase(Locale.ROOT).startsWith(colour.stem())) {
                     out.add(m.group());
                     break;
                 }
