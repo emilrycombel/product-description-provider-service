@@ -31,7 +31,7 @@ public final class Templatizer {
     private static final Pattern MULTIPLIER = Pattern.compile("\\s?[x×](?!\\p{L})");
     /** A token the colour check reads whole: letters and digits, joined by hyphens ("czarno-biały", "czarny2"). */
     private static final Pattern PART = Pattern.compile("[\\p{L}\\p{N}]+");
-    private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*");
+    private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\p{N}-]+");
 
     /**
      * Templatised title and sections, or the reason it was refused.
