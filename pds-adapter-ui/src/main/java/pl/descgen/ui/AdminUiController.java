@@ -205,17 +205,13 @@ public class AdminUiController {
     }
 
     static String importSummary(LlmImportReport report) {
-        StringBuilder out = new StringBuilder("Imported: ").append(report.endpointsCreated().size())
-                .append(" endpoint(s), ").append(report.modelsCreated().size()).append(" model(s), ")
-                .append(report.defaultsSet().size()).append(" stage default(s)");
-        if (!report.kept().isEmpty()) {
-            out.append("; already here, kept as they are: ").append(String.join(", ", report.kept()));
-        }
-        if (!report.secretsToEnter().isEmpty()) {
-            out.append("; not in the file, enter them by editing the endpoint: ")
-                    .append(String.join(", ", report.secretsToEnter()));
-        }
-        return out.toString();
+        String kept = report.kept().isEmpty() ? ""
+                : "; already here, kept as they are: " + String.join(", ", report.kept());
+        String secrets = report.secretsToEnter().isEmpty() ? ""
+                : "; not in the file, enter them by editing the endpoint: "
+                        + String.join(", ", report.secretsToEnter());
+        return "Imported: " + report.endpointsCreated().size() + " endpoint(s), " + report.modelsCreated().size()
+                + " model(s), " + report.defaultsSet().size() + " stage default(s)" + kept + secrets;
     }
 
     // ---- prompts ----
