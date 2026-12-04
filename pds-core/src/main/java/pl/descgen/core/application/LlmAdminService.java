@@ -226,7 +226,9 @@ public final class LlmAdminService implements LlmAdministration {
 
     /**
      * Writes the plan. Each row is inserted only if it is still absent, in one atomic step, so a row
-     * created by someone else since the plan was made is kept as it is and reported under kept.
+     * created by someone else since the plan was made is kept as it is and reported under kept. A
+     * default is set only if the model stored under its name, which may be such a row, has the
+     * capabilities the stage needs.
      */
     private LlmImportReport write(ImportPlan plan) {
         List<String> kept = new ArrayList<>(plan.kept());
@@ -251,7 +253,12 @@ public final class LlmAdminService implements LlmAdministration {
         }
         Map<LlmStage, String> defaultsSet = new EnumMap<>(LlmStage.class);
         plan.defaults().forEach((stage, name) -> {
-            if (defaults.setIfAbsent(stage, name)) {
+            // checked again against the stored model: it may be someone else's, saved after the plan was made
+            Optional<LlmModel> model = models.find(name);
+            if (model.isEmpty() || !model.get().supports(stage.requiredCapabilities())) {
+                kept.add("default " + stage + " (not set: model " + name + " here lacks "
+                        + stage.requiredCapabilities() + ")");
+            } else if (defaults.setIfAbsent(stage, name)) {
                 defaultsSet.put(stage, name);
             } else {
                 kept.add("default " + stage + " (" + defaults.find(stage).orElse("none") + ")");

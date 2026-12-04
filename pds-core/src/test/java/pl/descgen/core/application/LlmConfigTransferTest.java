@@ -181,6 +181,25 @@ class LlmConfigTransferTest {
         assertThat(world.llmAdmin.model("m")).isEqualTo(theirModel);
     }
 
+    @Test
+    void setsNoDefaultOnAModelSomeoneElseSavedWithoutTheStagesCapabilities() {
+        CoreWorld world = new CoreWorld();
+        LlmModel theirs = model("m", "lan", Set.of());
+        world.endpoints.beforeInsert = () -> world.models.byName.put("m", theirs);
+
+        LlmImportReport report = world.llmAdmin.importConfiguration(new LlmConfiguration(
+                List.of(endpoint("lan", LlmProvider.LM_STUDIO, "http://localhost:1234/v1", null, false, Map.of(),
+                        List.of())),
+                List.of(model("m", "lan", Set.of(Capability.VISION))),
+                Map.of(LlmStage.VISION, "m", LlmStage.POLISH, "m")));
+
+        assertThat(report.endpointsCreated()).containsExactly("lan");
+        assertThat(report.modelsCreated()).isEmpty();
+        assertThat(report.defaultsSet()).containsExactly(Map.entry(LlmStage.POLISH, "m"));
+        assertThat(report.kept()).containsExactly("model m", "default VISION (not set: model m here lacks [VISION])");
+        assertThat(world.llmAdmin.stageDefaults()).doesNotContainKey(LlmStage.VISION);
+    }
+
     private static void assertRefused(CoreWorld world, LlmConfiguration file, String code, String message) {
         assertThatThrownBy(() -> world.llmAdmin.importConfiguration(file))
                 .isInstanceOfSatisfying(InvalidInputException.class, e -> {
