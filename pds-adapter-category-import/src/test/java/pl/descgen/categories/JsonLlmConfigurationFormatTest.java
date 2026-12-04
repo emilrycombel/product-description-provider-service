@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -87,6 +88,47 @@ class JsonLlmConfigurationFormatTest {
     }
 
     @Test
+    void treatsNullsAndBlanksAsLeftOut() {
+        LlmConfiguration read = format.read(in("""
+                {"format": "pds-llm-config", "endpoints": [{"name": "lan", "provider": "LM_STUDIO", "baseUrl": " ",
+                    "apiKey": "", "hasApiKey": "yes", "extraHeaders": null, "extraHeaderNames": null,
+                    "timeoutSeconds": null, "maxConcurrency": null}],
+                 "models": [{"name": "m", "endpoint": "lan", "remoteModelId": "r", "temperature": null,
+                    "maxOutputTokens": null, "maxRetries": null, "capabilities": null}],
+                 "stageDefaults": null}
+                """));
+
+        LlmConfiguration.Endpoint lan = read.endpoints().getFirst();
+        assertThat(lan.baseUrl()).isEqualTo(URI.create("http://localhost:1234/v1"));
+        assertThat(lan.apiKey()).isNull();
+        assertThat(lan.hasApiKey()).isFalse();
+        assertThat(lan.missingSecrets()).isEmpty();
+        assertThat(read.models().getFirst().parameters()).isEqualTo(new ModelParameters(null, null, 1));
+        assertThat(read.models().getFirst().capabilities()).isEmpty();
+        assertThat(read.stageDefaults()).isEmpty();
+        LlmConfiguration empty = format.read(in("{\"endpoints\": null, \"models\": null}"));
+        assertThat(empty.endpoints()).isEmpty();
+        assertThat(empty.models()).isEmpty();
+    }
+
+    @Test
+    void reportsAnUnreadableStream() {
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("disk gone");
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                throw new IOException("disk gone");
+            }
+        };
+        assertThatThrownBy(() -> format.read(broken)).isInstanceOfSatisfying(InvalidInputException.class,
+                e -> assertThat(e.getMessage()).contains("disk gone"));
+    }
+
+    @Test
     void refusesMalformedFiles() {
         for (String json : List.of("not json", "[]", "{\"format\": \"pds-prompts\"}", "{\"endpoints\": {}}",
                 "{\"endpoints\": [1]}", "{\"endpoints\": [{\"provider\": \"OPENAI\"}]}",
@@ -104,7 +146,10 @@ class JsonLlmConfigurationFormatTest {
                         + " \"capabilities\": [1]}]}",
                 "{\"models\": [{\"name\": \"m\", \"endpoint\": \"e\"}]}",
                 "{\"stageDefaults\": []}", "{\"stageDefaults\": {\"POLISH\": 3}}",
-                "{\"stageDefaults\": {\"NOPE\": \"m\"}}")) {
+                "{\"stageDefaults\": {\"NOPE\": \"m\"}}",
+                "{\"endpoints\": [{\"name\": \"x\", \"provider\": \"LM_STUDIO\", \"maxConcurrency\": 9999999999}]}",
+                "{\"models\": [{\"name\": \"m\", \"endpoint\": \"e\", \"remoteModelId\": \"r\","
+                        + " \"maxOutputTokens\": \"many\"}]}")) {
             assertThatThrownBy(() -> format.read(in(json))).as(json)
                     .isInstanceOfSatisfying(InvalidInputException.class,
                             e -> assertThat(e.code()).isEqualTo("LLM_CONFIG_FILE_INVALID"));
