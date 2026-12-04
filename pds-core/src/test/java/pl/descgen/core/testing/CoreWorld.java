@@ -47,6 +47,7 @@ import pl.descgen.core.prompt.Prompt;
 import pl.descgen.core.prompt.PromptVersion;
 
 /** The whole core wired with fakes, plus builders for common test data. */
+@SuppressWarnings("PMD.ExcessivePublicCount") // the test world exposes every port fake for assertions
 public final class CoreWorld {
 
     public static final Instant T0 = Instant.parse("2026-11-29T10:00:00Z");

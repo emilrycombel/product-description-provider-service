@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -151,52 +152,60 @@ public final class PromptAdminService implements PromptAdministration {
     @Override
     public PromptImportReport importPrompts(List<PromptBundle> bundles) {
         check(bundles);
-        List<String> created = new ArrayList<>();
-        List<String> defaults = new ArrayList<>();
-        Set<String> skipped = new TreeSet<>();
-        int added = 0;
-        int assignments = 0;
-        for (PromptBundle bundle : bundles) {
-            List<String> bodies = bundle.versions().stream().map(PromptBundle.Version::body).toList();
-            Optional<Prompt> existing = prompts.findByName(bundle.name());
-            List<String> have = new ArrayList<>();
-            if (existing.isEmpty()) {
-                create(bundle.name(), bundle.stage(), false, bodies.get(0));
-                created.add(bundle.name());
-                have.add(bodies.get(0));
-                added++;
-            } else {
-                prompts.versions(existing.get().id()).stream()
-                        .sorted(Comparator.comparingInt(PromptVersion::version))
-                        .forEach(v -> have.add(v.body()));
-            }
-            for (String body : bodies) {
-                if (!have.contains(body)) {
-                    addVersion(bundle.name(), body);
-                    have.add(body);
-                    added++;
-                }
-            }
-            String current = bodies.get(bodies.size() - 1);
-            if (!have.get(have.size() - 1).equals(current)) {
-                // the file's current text was an older version here: make it the newest again
-                addVersion(bundle.name(), current);
-                added++;
-            }
-            if (bundle.isDefault() && !existing.map(Prompt::isDefault).orElse(false)) {
-                makeDefault(bundle.name());
-                defaults.add(bundle.name());
-            }
-            for (CategoryId category : bundle.categories()) {
-                if (categories.find(category).isEmpty()) {
-                    skipped.add(category.value());
-                } else {
-                    assign(category, bundle.name());
-                    assignments++;
-                }
+        ImportTally tally = new ImportTally();
+        bundles.forEach(bundle -> importOne(bundle, tally));
+        return new PromptImportReport(tally.created, tally.added, tally.defaults, tally.assignments,
+                List.copyOf(tally.skipped));
+    }
+
+    /** What an import has done so far. */
+    private static final class ImportTally {
+        private final List<String> created = new ArrayList<>();
+        private final List<String> defaults = new ArrayList<>();
+        private final Set<String> skipped = new TreeSet<>();
+        private int added;
+        private int assignments;
+    }
+
+    private void importOne(PromptBundle bundle, ImportTally tally) {
+        List<String> bodies = bundle.versions().stream().map(PromptBundle.Version::body).toList();
+        Optional<Prompt> existing = prompts.findByName(bundle.name());
+        List<String> have = new ArrayList<>();
+        if (existing.isEmpty()) {
+            create(bundle.name(), bundle.stage(), false, bodies.get(0));
+            tally.created.add(bundle.name());
+            have.add(bodies.get(0));
+            tally.added++;
+        } else {
+            prompts.versions(existing.get().id()).stream()
+                    .sorted(Comparator.comparingInt(PromptVersion::version))
+                    .forEach(v -> have.add(v.body()));
+        }
+        for (String body : bodies) {
+            if (!have.contains(body)) {
+                addVersion(bundle.name(), body);
+                have.add(body);
+                tally.added++;
             }
         }
-        return new PromptImportReport(created, added, defaults, assignments, List.copyOf(skipped));
+        String current = bodies.get(bodies.size() - 1);
+        if (!have.get(have.size() - 1).equals(current)) {
+            // the file's current text was an older version here: make it the newest again
+            addVersion(bundle.name(), current);
+            tally.added++;
+        }
+        if (bundle.isDefault() && !existing.map(Prompt::isDefault).orElse(false)) {
+            makeDefault(bundle.name());
+            tally.defaults.add(bundle.name());
+        }
+        for (CategoryId category : bundle.categories()) {
+            if (categories.find(category).isEmpty()) {
+                tally.skipped.add(category.value());
+            } else {
+                assign(category, bundle.name());
+                tally.assignments++;
+            }
+        }
     }
 
     /** Refuses a file that could only be imported in part. */
@@ -205,7 +214,7 @@ public final class PromptAdminService implements PromptAdministration {
         if (bundles.isEmpty()) {
             throw new InvalidInputException("the file has no prompts");
         }
-        Set<LlmStage> defaultStages = new HashSet<>();
+        Set<LlmStage> defaultStages = EnumSet.noneOf(LlmStage.class);
         for (PromptBundle bundle : bundles) {
             if (!names.add(bundle.name())) {
                 throw new InvalidInputException("prompt '" + bundle.name() + "' appears twice in the file");

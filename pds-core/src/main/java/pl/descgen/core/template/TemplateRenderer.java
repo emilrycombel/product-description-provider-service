@@ -52,17 +52,9 @@ public final class TemplateRenderer {
                 return new Rendered("", List.of(), Set.of(), key);
             }
         }
-        List<String> texts = new ArrayList<>(List.of(template.titleTemplate()));
-        template.sections().forEach(s -> s.texts().forEach(t -> texts.add(t.html())));
-        for (String text : texts) {
-            Matcher m = Placeholders.ANY.matcher(text);
-            while (m.find()) {
-                // a sibling whose colour is not a Polish adjective ("khaki") cannot fill "czarnym"
-                if (m.group(FORM) != null && data.fact(m.group(1)).map(Fact::firstValue)
-                        .flatMap(PolishAdjective::of).isEmpty()) {
-                    return new Rendered("", List.of(), Set.of(), m.group(1));
-                }
-            }
+        Optional<String> unfillable = unfillableForm(template, data);
+        if (unfillable.isPresent()) {
+            return new Rendered("", List.of(), Set.of(), unfillable.get());
         }
         String title = fill(template.titleTemplate(), data, false);
         List<DescriptionSection> sections = new ArrayList<>();
@@ -82,6 +74,22 @@ public final class TemplateRenderer {
             sections.add(section.withItems(items));
         }
         return new Rendered(title, sections, needsPolish, null);
+    }
+
+    /** A key whose form placeholder the product's value cannot fill: "khaki" has no form "czarnym". */
+    private static Optional<String> unfillableForm(CollectionTemplate template, StructuredData data) {
+        List<String> texts = new ArrayList<>(List.of(template.titleTemplate()));
+        template.sections().forEach(s -> s.texts().forEach(t -> texts.add(t.html())));
+        for (String text : texts) {
+            Matcher m = Placeholders.ANY.matcher(text);
+            while (m.find()) {
+                if (m.group(FORM) != null && data.fact(m.group(1)).map(Fact::firstValue)
+                        .flatMap(PolishAdjective::of).isEmpty()) {
+                    return Optional.of(m.group(1));
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /** Whether the text has a plain colour or material placeholder, whose grammar polish may fix. */

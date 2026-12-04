@@ -44,7 +44,7 @@ class PromptTransferTest {
         List<PromptBundle> exported = world.promptAdmin.export();
 
         assertThat(exported).extracting(PromptBundle::name).isSorted().contains("glass");
-        PromptBundle glass = exported.stream().filter(b -> b.name().equals("glass")).findFirst().orElseThrow();
+        PromptBundle glass = exported.stream().filter(b -> "glass".equals(b.name())).findFirst().orElseThrow();
         assertThat(glass.versions()).extracting(PromptBundle.Version::body).containsExactly("v1 text", "v2 text");
         assertThat(glass.versions().get(0).createdAt()).isNotNull();
         assertThat(glass.categories()).containsExactly(CoreWorld.GLASS, CoreWorld.CASES);
