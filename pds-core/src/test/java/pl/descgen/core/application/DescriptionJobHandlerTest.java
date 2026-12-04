@@ -86,6 +86,26 @@ class DescriptionJobHandlerTest {
         assertThat(sibling.title()).contains("Galaxy S24").contains("biały");
         assertThat(sibling.sections().toString()).contains("5901234123464").doesNotContain("{{");
         assertThat(world.llm.calls.stream().filter(c -> c.startsWith("description")).count()).isEqualTo(calls);
+        // the colour is filled in the right grammatical form, so no polish call is needed
+        assertThat(world.llm.calls).noneMatch(c -> c.startsWith("polish:"));
+    }
+
+    @Test
+    void siblingWithAColourThatIsNoPolishAdjectiveIsPolishedWhereTheColourChanged() {
+        ExternalId midnight = ExternalId.of("GLASS-MIDNIGHT");
+        ExternalId starlight = ExternalId.of("GLASS-STARLIGHT");
+        world.storeData(midnight.value(), CoreWorld.GLASS, CoreWorld.glassFacts("iPhone 16", "Midnight",
+                "5901234123457"));
+        world.storeData(starlight.value(), CoreWorld.GLASS, CoreWorld.glassFacts("Galaxy S24", "Starlight",
+                "5901234123464"));
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "Midnight", "5901234123457"));
+        generate(midnight, request(false, TemplateMode.AUTO));
+
+        generate(starlight, request(false, TemplateMode.AUTO));
+
+        Description sibling = world.descriptionService.latest(starlight).description();
+        assertThat(sibling.generation().fromTemplate()).isTrue();
+        assertThat(sibling.title()).contains("Starlight");
         assertThat(world.llm.calls).anyMatch(c -> c.startsWith("polish:"));
     }
 

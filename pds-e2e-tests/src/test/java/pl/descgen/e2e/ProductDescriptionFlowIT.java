@@ -292,6 +292,31 @@ class ProductDescriptionFlowIT {
         assertThat(send("GET", "/admin/llm", null, null).body()).contains("Save all defaults");
 
         exportedTreeImportsBackWithItsRetiredSubtree();
+        promptsAndModelsConfigurationTravelAsFiles();
+    }
+
+    /** Prompts export and import back unchanged; the models configuration exports without secrets. */
+    private void promptsAndModelsConfigurationTravelAsFiles() throws IOException, InterruptedException {
+        HttpResponse<String> prompts = send("GET", "/api/v1/prompts:export", null, null);
+        assertThat(prompts.statusCode()).isEqualTo(200);
+        assertThat(prompts.body()).contains("\"format\" : \"pds-prompts\"").contains("\"default-description\"");
+        JsonNode reimport = json("POST", "/api/v1/prompts:import", prompts.body());
+        assertThat(reimport.get("versionsAdded").asInt()).isZero();
+        assertThat(reimport.get("created").size()).isZero();
+
+        JsonNode config = json("GET", "/api/v1/llm-config:export", null);
+        assertThat(config.get("endpoints").get(0).get("name").asString()).isEqualTo("wm");
+        assertThat(config.get("endpoints").get(0).has("apiKey")).isFalse();
+        assertThat(config.get("models").get(0).get("remoteModelId").asString()).isEqualTo("qwen");
+        assertThat(config.get("stageDefaults").get("POLISH").asString()).isEqualTo("qwen");
+
+        for (String page : List.of("/admin/prompts", "/admin/prompts/default-description?v=1")) {
+            HttpResponse<String> response = send("GET", page, null, null);
+            assertThat(response.statusCode()).as(page).isEqualTo(200);
+            assertThat(response.body()).as(page).contains("</html>").doesNotContain("NOT_FOUND:");
+        }
+        assertThat(send("GET", "/admin/products/GLASS-IP16", null, null).body()).contains("DESCRIPTION")
+                .contains(">qwen<");
     }
 
     /** The downloaded tree imports back as it was, retired subtree included, through the real endpoints. */

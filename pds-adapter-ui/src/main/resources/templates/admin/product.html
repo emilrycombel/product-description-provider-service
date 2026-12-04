@@ -24,6 +24,9 @@
                th:text="${data.categoryId().value()}"></a>
             <strong th:if="${data.categoryId() == null}">needs a category</strong>
             <span class="muted" th:text="' · created ' + ${data.createdAt()}"></span></p>
+        <p class="muted" th:unless="${dataModels.isEmpty()}">Models:
+            <span th:each="e, s : ${dataModels}" th:text="${e.key} + ' ' + ${e.value} + (${s.last} ? '' : ' · ')"></span>
+        </p>
         <form method="post" th:action="@{/admin/products/{id}/category(id=${pid})}">
             <input name="categoryId" placeholder="leaf category id" required> <button>Set category</button>
             <span class="muted">creates a new version from the latest</span>
@@ -89,6 +92,19 @@
             · <a th:href="@{/api/v1/products/{id}/description/versions/{v}(id=${pid},v=${desc.version()})}">JSON</a>
             · <a th:href="@{/api/v1/products/{id}/description/versions/{v}(id=${pid},v=${desc.version()},format=allegro)}">Allegro</a>
         </p>
+        <table class="models">
+            <tr><th>Stage</th><th>Model</th></tr>
+            <tr th:each="e : ${stageModels}">
+                <td th:text="${e.key}"></td>
+                <td><a th:href="@{/admin/llm}" th:text="${e.value}"></a></td>
+            </tr>
+            <tr th:if="${desc.generation().fromTemplate()}">
+                <td>DESCRIPTION</td>
+                <td class="muted" th:text="${desc.generation().polished()}
+                        ? 'filled from the collection template, then polished where the colour or material changed'
+                        : 'filled from the collection template, no model call'"></td>
+            </tr>
+        </table>
         <div class="error" th:unless="${desc.warnings().isEmpty()}">
             <div th:each="w : ${desc.warnings()}" th:text="${w}"></div>
         </div>

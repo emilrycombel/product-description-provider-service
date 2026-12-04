@@ -39,6 +39,16 @@
         <Class name="pl.descgen.core.application.CategoryAdminService"/>
         <Method name="~search|lambda\$search\$\d+"/>
     </Match>
+    <!-- Template colour forms are matched by lower-casing Polish words ("Czarne" is form "e" of
+         "czarny") with Locale.ROOT. It decides which word becomes a placeholder, never access or
+         identity, and the templatizer refuses any form it cannot fill back exactly. -->
+    <Match>
+        <Bug pattern="IMPROPER_UNICODE"/>
+        <Or>
+            <Class name="pl.descgen.core.template.PolishAdjective"/>
+            <Class name="pl.descgen.core.template.Templatizer"/>
+        </Or>
+    </Match>
     <!-- Adapters translate library failures into domain exceptions at the boundary by design, and the
          category import removes its upload on any failure and rethrows the original exception. -->
     <Match>

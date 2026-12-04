@@ -284,6 +284,11 @@ public final class InMemoryRepositories {
         public void unassign(CategoryId categoryId) {
             assignments.remove(categoryId);
         }
+
+        @Override
+        public Map<CategoryId, UUID> assignments() {
+            return Map.copyOf(assignments);
+        }
     }
 
     /** Category tree; candidate search scores shared lower-case words with the path. */

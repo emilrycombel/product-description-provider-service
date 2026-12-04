@@ -6,19 +6,38 @@
 <main>
     <div th:replace="~{admin/layout :: flash}"></div>
     <section class="card">
+        <nav class="crumbs"><a href="/admin/prompts">Prompts</a></nav>
         <h2 th:text="'Prompt ' + ${name}"></h2>
+        <p th:unless="${categories.isEmpty()}">Assigned to categories:
+            <a th:each="c : ${categories}" th:href="@{/admin/categories(id=${c.value()})}"
+               th:text="${c.value()} + ' '"></a></p>
+        <nav class="versions">
+            <span class="muted" th:text="${versions.size()} + (${versions.size() == 1} ? ' version:' : ' versions:')"></span>
+            <a th:each="v : ${versions}" th:href="@{/admin/prompts/{n}(n=${name},v=${v.version()})}"
+               th:classappend="${selected != null and v.version() == selected.version()} ? 'current'"
+               th:title="${v.createdAt()}" th:text="'v' + ${v.version()}"></a>
+        </nav>
+    </section>
+    <section class="card" th:if="${selected}">
+        <h2>
+            <span th:text="${selected.label()}"></span>
+            <span class="muted" th:text="' · ' + ${selected.createdAt()}"></span>
+            <span class="pill" th:if="${selected.version() == versions[0].version()}">current</span>
+        </h2>
+        <pre th:text="${selected.body()}" style="white-space:pre-wrap"></pre>
+        <form method="post" th:if="${selected.version() != versions[0].version()}"
+              th:action="@{/admin/prompts/{n}/versions(n=${name})}">
+            <input type="hidden" name="body" th:value="${selected.body()}">
+            <button>Use this text again as a new version</button>
+        </form>
+    </section>
+    <section class="card">
+        <h2>Edit</h2>
         <form method="post" th:action="@{/admin/prompts/{n}/versions(n=${name})}">
             <p class="muted">Saving creates a new version; existing descriptions keep the version they used.</p>
             <textarea name="body" th:text="${versions.isEmpty() ? '' : versions[0].body()}" required></textarea>
             <button>Save as new version</button>
         </form>
-    </section>
-    <section class="card">
-        <h2>History</h2>
-        <details th:each="v : ${versions}">
-            <summary th:text="${v.label()} + ' · ' + ${v.createdAt()}"></summary>
-            <pre th:text="${v.body()}" style="white-space:pre-wrap"></pre>
-        </details>
     </section>
 </main>
 </body>

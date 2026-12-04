@@ -224,15 +224,25 @@ automatically.
 Products of one collection (same category, same facts apart from **variant keys**, same prompt
 version and language) can share a description. The first description written becomes a template:
 variant values such as colour, compatible models, EAN, SKU, dimensions, weight and pieces in the
-package are replaced by placeholders. Siblings then get the template with their own values. Values
-that Polish inflects (colour, material) are proof-read again in context.
+package are replaced by placeholders. Siblings then get the template with their own values.
+
+- **Colour** keeps its Polish grammar. When the colour is a regular adjective (czarny, biały,
+  niebieski), each form in the text gets a placeholder for that form: "w kolorze czarnym" becomes
+  `w kolorze {{color:ym}}` and renders "w kolorze białym" for a white sibling; `{{color:^e}}` is
+  "Czarne" with a capital. A sibling whose colour is no such adjective (khaki, Midnight) gets its
+  own description instead. Colours that are not adjectives stay plain `{{color}}` placeholders,
+  and those sections, like material, are proof-read again in context.
+- **Pieces in package** is found where a unit follows the number: "2 szt.", "3 sztuki", "2-pak".
 
 The templatizer **refuses** to make a template when a replacement would be unsafe. That covers a
 value that:
 
 - also appears inside another word or with different capitalisation;
 - is split by markup;
-- is a list member mentioned outside the full list.
+- is a list member mentioned outside the full list;
+- is a colour form it cannot fill for another colour ("czarno-biały", "CZARNY");
+- is the pieces count written without a unit ("zestaw 2 szkieł"). Decimals ("2.5D") and
+  multipliers in package contents ("1 x Zestaw") are not counts.
 
 In those cases the product simply gets its own description.
 
@@ -250,6 +260,14 @@ descriptions are not changed by a new version.
 For descriptions, a prompt can be **assigned to a category**. Subcategories inherit it, the
 nearest assigned ancestor wins, and the default applies otherwise. The output format (JSON schema)
 is appended by the service, so editing a prompt cannot break parsing.
+
+Prompts travel as one JSON file (`GET /prompts:export`, `POST /prompts:import`, or the buttons on
+the Prompts page): every prompt with all its versions, defaults and category assignments. An
+import only adds: missing prompts, versions whose text a prompt does not have (the file's current
+text becomes the newest version), defaults for stages that have none and prompts for categories
+that have none. It never deletes or replaces: a file that would make another prompt a stage's
+default, move a category to another prompt, or that has another problem (two defaults for one
+stage, a prompt whose stage differs here) is refused before anything changes.
 
 ### LLM endpoints, models and stages
 
@@ -456,6 +474,7 @@ All paths start with `/api/v1`. JSON responses carry HAL `_links`. See
 | `POST` | `/llm-models/{name}:test` | Probe connectivity, JSON mode, JSON schema and vision |
 | `GET` | `/llm-defaults` | Default model per stage |
 | `PUT` | `/llm-defaults` | Set or clear several stage defaults at once (`{"STAGE": "model" or null}`) |
+| `GET` | `/llm-config:export` | Endpoints, models and stage defaults as one file, without API keys |
 | `PUT` / `DELETE` | `/llm-defaults/{stage}` | Set or clear a stage default |
 
 ### Prompts, categories and templates
@@ -463,6 +482,8 @@ All paths start with `/api/v1`. JSON responses carry HAL `_links`. See
 | Method | Path | Description |
 |---|---|---|
 | `GET` / `POST` | `/prompts` | List prompts / create one with its first version |
+| `GET` | `/prompts:export` | Every prompt with all versions, defaults and category assignments |
+| `POST` | `/prompts:import` | Import such a file (multipart `file` or JSON body); only adds, never replaces |
 | `GET` / `POST` | `/prompts/{name}/versions` | List versions / add a version |
 | `GET` | `/prompts/{name}/versions/{version}` | One version |
 | `POST` | `/prompts/{name}:make-default` | Make it the stage default |
@@ -586,9 +607,12 @@ URL:
 
 `/admin` is a small server-rendered UI for the same operations:
 
-- **Models**: endpoints, models (with *Test*), the server's model list, and every stage default
-  in one form with one *Save*.
-- **Prompts**: create, version and make default.
+- **Models**: endpoints (with their timeout and parallel requests), models (with *Test*), the
+  server's model list, and every stage default in one form with one *Save*. *Download the models
+  configuration* saves endpoints, models and defaults as one file, without API keys.
+- **Prompts**: create, version and make default; each prompt lists its versions, shows any of
+  them and can make an old text the newest version again. Download all prompts as one file and
+  import such a file.
 - **Categories**: browse the tree level by level with subcategory counts and a breadcrumb,
   search by name, add, rename, mark as leaf, retire and restore; assign prompts, edit variant
   keys, import a dump and download the current tree.
@@ -596,7 +620,9 @@ URL:
   a *Retire* button.
 - **Products**: structured data, conflicts, images and the description preview. Both the
   structured data and the description show all their versions; click one to view it, and the
-  description says which version of how many it is.
+  description says which version of how many it is, and which model ran each stage: extraction,
+  image reading and category choice for the structured data it describes, then writing and
+  polishing.
 - **Jobs**: recent jobs and their errors.
 
 ## Operations

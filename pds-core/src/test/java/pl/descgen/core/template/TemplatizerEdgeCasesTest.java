@@ -28,10 +28,11 @@ class TemplatizerEdgeCasesTest {
 
     @Test
     void refusesValuesThatAlsoAppearWithOtherCapitalisation() {
-        StructuredData blue = data("A", Map.of("color", List.of("niebieski")));
+        // "navy blue" is no Polish adjective, so it is matched as written
+        StructuredData blue = data("A", Map.of("color", List.of("navy blue")));
 
-        Templatizer.Result result = templatizer.templatise("Niebieski case do telefonu",
-                html("<p>Etui w kolorze niebieski.</p>"), blue, VariantKeys.DEFAULTS);
+        Templatizer.Result result = templatizer.templatise("Navy blue case do telefonu",
+                html("<p>Etui w kolorze navy blue.</p>"), blue, VariantKeys.DEFAULTS);
 
         assertThat(result.refusal()).contains("different capitalisation");
     }

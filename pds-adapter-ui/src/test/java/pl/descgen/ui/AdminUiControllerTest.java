@@ -24,6 +24,8 @@ import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ModelSelection;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
+import pl.descgen.core.prompt.PromptBundle;
+import pl.descgen.core.prompt.PromptVersion;
 import pl.descgen.core.template.TemplateMode;
 import pl.descgen.core.testing.CoreWorld;
 
@@ -253,6 +255,64 @@ class AdminUiControllerTest {
         mvc.perform(get("/admin/templates")).andExpect(model().attribute("hasNext", true))
                 .andExpect(model().attribute("templates", org.hamcrest.Matchers.hasSize(AdminUiController.PAGE_SIZE)));
         mvc.perform(get("/admin/templates").param("page", "1")).andExpect(model().attribute("hasNext", false));
+    }
+
+    @Test
+    void promptPagesShowEveryVersionAndImportAFile() throws Exception {
+        world.promptAdmin.create("glass", LlmStage.DESCRIPTION, false, "first");
+        world.promptAdmin.addVersion("glass", "second");
+        world.promptAdmin.assign(CoreWorld.GLASS, "glass");
+
+        mvc.perform(get("/admin/prompts")).andExpect(model().attribute("versions",
+                org.hamcrest.Matchers.hasEntry(org.hamcrest.Matchers.equalTo("glass"),
+                        org.hamcrest.Matchers.hasSize(2))));
+        mvc.perform(get("/admin/prompts/glass"))
+                .andExpect(result -> Assertions.assertThat(((PromptVersion) result.getModelAndView().getModel()
+                        .get("selected")).body()).isEqualTo("second"))
+                .andExpect(model().attribute("categories", java.util.List.of(CoreWorld.GLASS)));
+        mvc.perform(get("/admin/prompts/glass").param("v", "1"))
+                .andExpect(result -> Assertions.assertThat(((PromptVersion) result.getModelAndView().getModel()
+                        .get("selected")).body()).isEqualTo("first"));
+        mvc.perform(get("/admin/prompts/glass").param("v", "9")).andExpect(view().name("admin/error"));
+
+        world.promptFiles.toRead.add(new PromptBundle("imported", LlmStage.DESCRIPTION, false,
+                java.util.List.of(new PromptBundle.Version(1, "text", null)),
+                java.util.List.of(CategoryId.of("gone"))));
+        mvc.perform(multipart("/admin/prompts/import").file("file", new byte[] {'{', '}'}))
+                .andExpect(redirectedUrl("/admin/prompts"))
+                .andExpect(flash().attribute("message", org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("1 new version(s)"),
+                        org.hamcrest.Matchers.containsString("created imported"),
+                        org.hamcrest.Matchers.containsString("not found here: gone"))));
+        mvc.perform(multipart("/admin/prompts/import").file("file", new byte[] {'{', '}'}))
+                .andExpect(flash().attribute("message",
+                        "Imported: 0 new version(s), 0 category assignment(s); categories not found here: gone"));
+    }
+
+    @Test
+    void productPageListsTheModelOfEveryStage() throws Exception {
+        world.storeData("P", CoreWorld.GLASS, CoreWorld.glassFacts("iPhone 16", "czarny", "5901234123457"));
+        world.llm.drafts.add(CoreWorld.glassDraft("iPhone 16", "czarny", "5901234123457"));
+        world.descriptionService.submit(ExternalId.of("P"), new JobRequest.GenerateDescription(null, "pl-PL",
+                ModelSelection.NONE, false, TemplateMode.NONE));
+        world.runner.runNext();
+
+        mvc.perform(get("/admin/products/P")).andExpect(model().attribute("stageModels",
+                org.hamcrest.Matchers.hasEntry(LlmStage.DESCRIPTION, "writer")));
+    }
+
+    @Test
+    void productWithoutADescriptionStillShowsItsExtractionModels() throws Exception {
+        StructuredData stored = world.storeData("Q", CoreWorld.GLASS, CoreWorld.glassFacts("iPhone 16", "czarny",
+                "5901234123457"));
+        world.structured.save(new StructuredData(java.util.UUID.randomUUID(), stored.externalId(), 2,
+                stored.sourceBundleId(), stored.categoryId(), stored.facts(), List.of(), List.of(), List.of(),
+                java.util.Map.of(LlmStage.EXTRACTION, "vision", LlmStage.CATEGORY, "writer"), stored.createdAt()));
+
+        mvc.perform(get("/admin/products/Q"))
+                .andExpect(model().attribute("description", org.hamcrest.Matchers.nullValue()))
+                .andExpect(model().attribute("dataModels", java.util.Map.of(LlmStage.EXTRACTION, "vision",
+                        LlmStage.CATEGORY, "writer")));
     }
 
     private static ProductImage image(String id, List<URI> urls) {

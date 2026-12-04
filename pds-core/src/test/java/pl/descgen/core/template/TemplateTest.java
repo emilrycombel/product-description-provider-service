@@ -66,7 +66,7 @@ class TemplateTest {
                 sections(), a, VariantKeys.DEFAULTS);
 
         assertThat(result.refused()).isFalse();
-        assertThat(result.titleTemplate()).isEqualTo("Szkło hartowane do {{compatibleModels}} {{color}}");
+        assertThat(result.titleTemplate()).isEqualTo("Szkło hartowane do {{compatibleModels}} {{color:y}}");
         assertThat(result.placeholderKeys()).containsExactlyInAnyOrder("compatibleModels", "color", "ean");
         CollectionTemplate template = new CollectionTemplate(UUID.randomUUID(), "fp", 1, CoreWorld.GLASS, prompt,
                 result.titleTemplate(), result.sections(), CoreWorld.gpsr(), result.placeholderKeys(),
@@ -79,7 +79,8 @@ class TemplateTest {
         assertThat(rendered.sections().get(0).texts().get(0).html()).contains("Do Galaxy S24 – biały");
         assertThat(rendered.sections().get(1).texts().get(0).html()).contains("5901234123464").doesNotContain("{{");
         assertThat(rendered.sections().get(1).items().get(1)).isEqualTo(new DescriptionItem.Image("img-1"));
-        assertThat(rendered.needsPolish()).containsExactlyInAnyOrder("intro", "features");
+        // the colour forms are filled with correct grammar, so nothing needs a polish pass
+        assertThat(rendered.needsPolish()).isEmpty();
         assertThat(template.retire().retired()).isTrue();
     }
 
@@ -112,6 +113,8 @@ class TemplateTest {
         assertThat(templatizer.templatise("Szkło hartowane do iPhone 16", sections(), shortValue, VariantKeys.DEFAULTS)
                 .refusal()).contains("too short");
         assertThat(templatizer.templatise("Szkło czarnyfoo do iPhone 16", sections(), insideWord, VariantKeys.DEFAULTS)
+                .refusal()).contains("cannot fill");
+        assertThat(templatizer.templatise("Szkło do iPhone 16X", sections(), insideWord, VariantKeys.DEFAULTS)
                 .refusal()).contains("inside another word");
         assertThat(templatizer.templatise("Szkło {{x}} do iPhone 16", sections(), insideWord, VariantKeys.DEFAULTS)
                 .refusal()).contains("placeholder syntax");

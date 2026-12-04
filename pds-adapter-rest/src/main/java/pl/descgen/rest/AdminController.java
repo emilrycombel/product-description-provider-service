@@ -208,6 +208,19 @@ public class AdminController {
 
     @Operation(
             tags = OpenApiDocumentation.TAG_LLM,
+            summary = "Export the models configuration",
+            description = "Endpoints, models and stage defaults as one JSON file, in the shape the PUT endpoints "
+                    + "take. API keys and extra header values are never exported: endpoints show only whether "
+                    + "a key is set and the header names.")
+    @GetMapping(path = "/llm-config:export", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, @Nullable Object>> exportLlmConfig() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"models-config.json\"")
+                .body(Responses.llmConfiguration(llm.endpoints(), llm.models(), llm.stageDefaults()));
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_LLM,
             summary = "Set a stage default",
             description = "The model must have the capabilities the stage needs.")
     @PutMapping(path = "/llm-defaults/{stage}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -239,56 +252,6 @@ public class AdminController {
     @DeleteMapping("/llm-defaults/{stage}")
     public ResponseEntity<Void> clearDefault(@PathVariable String stage) {
         llm.clearStageDefault(Dtos.parseEnum(LlmStage.class, stage, "stage"));
-        return ResponseEntity.noContent().build();
-    }
-
-    // ---- prompts ----
-
-    @Operation(tags = OpenApiDocumentation.TAG_PROMPTS, summary = "List prompts")
-    @GetMapping("/prompts")
-    public List<Map<String, @Nullable Object>> prompts() {
-        return prompts.prompts().stream().map(Responses::prompt).toList();
-    }
-
-    @Operation(
-            tags = OpenApiDocumentation.TAG_PROMPTS,
-            summary = "Create a prompt",
-            description = "With its first version. The output contract is appended by the service, so a prompt cannot "
-                    + "break parsing.")
-    @PostMapping(path = "/prompts", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Map<String, @Nullable Object>> createPrompt(@RequestBody Dtos.PromptCreateRequest request) {
-        var version = prompts.create(request.name(), Dtos.parseEnum(LlmStage.class, request.stage(), "stage"),
-                Boolean.TRUE.equals(request.isDefault()), request.body());
-        return ResponseEntity.status(201).body(Responses.promptVersion(version));
-    }
-
-    @Operation(tags = OpenApiDocumentation.TAG_PROMPTS, summary = "Versions of a prompt")
-    @GetMapping("/prompts/{name}/versions")
-    public List<Map<String, @Nullable Object>> promptVersions(@PathVariable String name) {
-        return prompts.versions(name).stream().map(Responses::promptVersion).toList();
-    }
-
-    @Operation(tags = OpenApiDocumentation.TAG_PROMPTS, summary = "One prompt version")
-    @GetMapping("/prompts/{name}/versions/{version}")
-    public Map<String, @Nullable Object> promptVersion(@PathVariable String name, @PathVariable int version) {
-        return Responses.promptVersion(prompts.version(name, version));
-    }
-
-    @Operation(
-            tags = OpenApiDocumentation.TAG_PROMPTS,
-            summary = "Add a prompt version",
-            description = "New descriptions use it; existing descriptions keep the version they were written with.")
-    @PostMapping(path = "/prompts/{name}/versions", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Map<String, @Nullable Object>> addPromptVersion(@PathVariable String name,
-            @RequestBody Dtos.PromptVersionRequest request) {
-        return ResponseEntity.status(201).body(Responses.promptVersion(prompts.addVersion(name, request.body())));
-    }
-
-    @Operation(tags = OpenApiDocumentation.TAG_PROMPTS, summary = "Make a prompt the stage default")
-    @ApiResponses(@ApiResponse(responseCode = "204", description = "Done"))
-    @PostMapping("/prompts/{name}:make-default")
-    public ResponseEntity<Void> makeDefault(@PathVariable String name) {
-        prompts.makeDefault(name);
         return ResponseEntity.noContent().build();
     }
 

@@ -12,7 +12,11 @@ import java.util.stream.Collectors;
 /** Placeholder syntax and the word-boundary matching shared by templatising and rendering. */
 final class Placeholders {
 
-    static final Pattern ANY = Pattern.compile("\\{\\{([A-Za-z0-9_.-]+)}}");
+    /**
+     * {@code {{key}}} for the value as stored, or {@code {{key:form}}} for a form of a Polish
+     * adjective ({@link PolishAdjective}), with {@code ^} before the form for a capital first letter.
+     */
+    static final Pattern ANY = Pattern.compile("\\{\\{([A-Za-z0-9_.-]+)(?::(\\^?)(\\p{Ll}+))?}}");
     private static final Pattern TAG = Pattern.compile("<[^>]*>");
 
     private Placeholders() {
@@ -20,6 +24,11 @@ final class Placeholders {
 
     static String of(String key) {
         return "{{" + key + "}}";
+    }
+
+    /** A placeholder for one form of an adjective value. */
+    static String of(String key, String form, boolean capital) {
+        return "{{" + key + ":" + (capital ? "^" : "") + form + "}}";
     }
 
     /** Matches the literal only where it is not part of a longer word or number. */

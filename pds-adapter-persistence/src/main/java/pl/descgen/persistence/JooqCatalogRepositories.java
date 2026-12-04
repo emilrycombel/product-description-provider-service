@@ -345,6 +345,14 @@ public final class JooqCatalogRepositories implements CategoryRepository, Catego
     }
 
     @Override
+    public Map<CategoryId, UUID> assignments() {
+        Map<CategoryId, UUID> out = new HashMap<>();
+        dsl.select(Db.CategoryPrompt.CATEGORY_ID, Db.CategoryPrompt.PROMPT_ID).from(Db.CategoryPrompt.T)
+                .forEach(r -> out.put(CategoryId.of(r.value1()), r.value2()));
+        return out;
+    }
+
+    @Override
     public void assign(CategoryId categoryId, UUID promptId) {
         dsl.insertInto(Db.CategoryPrompt.T)
                 .set(Db.CategoryPrompt.CATEGORY_ID, categoryId.value())
