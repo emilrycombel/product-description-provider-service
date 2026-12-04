@@ -8,6 +8,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
@@ -69,7 +70,7 @@ public record LlmConfiguration(List<Endpoint> endpoints, List<LlmModel> models, 
             Objects.requireNonNull(timeout, "timeout");
             hasApiKey = hasApiKey || apiKey != null;
             extraHeaders = Map.copyOf(new TreeMap<>(extraHeaders));
-            TreeSet<String> names = new TreeSet<>(extraHeaderNames);
+            SortedSet<String> names = new TreeSet<>(extraHeaderNames);
             names.addAll(extraHeaders.keySet());
             extraHeaderNames = List.copyOf(names);
         }
