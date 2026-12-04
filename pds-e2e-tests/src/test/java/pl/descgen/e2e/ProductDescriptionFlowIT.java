@@ -295,7 +295,7 @@ class ProductDescriptionFlowIT {
         promptsAndModelsConfigurationTravelAsFiles();
     }
 
-    /** Prompts export and import back unchanged; the models configuration exports without secrets. */
+    /** Prompts and the models configuration (exported without secrets) import back without changes. */
     private void promptsAndModelsConfigurationTravelAsFiles() throws IOException, InterruptedException {
         HttpResponse<String> prompts = send("GET", "/api/v1/prompts:export", null, null);
         assertThat(prompts.statusCode()).isEqualTo(200);
@@ -309,7 +309,14 @@ class ProductDescriptionFlowIT {
         assertThat(config.get("endpoints").get(0).has("apiKey")).isFalse();
         assertThat(config.get("models").get(0).get("remoteModelId").asString()).isEqualTo("qwen");
         assertThat(config.get("stageDefaults").get("POLISH").asString()).isEqualTo("qwen");
+        JsonNode configImport = json("POST", "/api/v1/llm-config:import", config.toString());
+        assertThat(configImport.get("endpointsCreated").size()).isZero();
+        assertThat(configImport.get("modelsCreated").size()).isZero();
+        assertThat(configImport.get("kept").toString()).contains("endpoint wm").contains("model qwen");
 
+        assertThat(send("GET", "/admin/llm?endpoint=wm", null, null).body()).contains("Edit endpoint wm");
+        assertThat(send("GET", "/admin/llm?model=qwen", null, null).body()).contains("Edit model qwen")
+                .contains("value=\"qwen\"");
         for (String page : List.of("/admin/prompts", "/admin/prompts/default-description?v=1")) {
             HttpResponse<String> response = send("GET", page, null, null);
             assertThat(response.statusCode()).as(page).isEqualTo(200);

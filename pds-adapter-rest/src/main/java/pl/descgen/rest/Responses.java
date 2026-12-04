@@ -17,8 +17,8 @@ import pl.descgen.core.description.DescriptionSummary;
 import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobTicket;
 import pl.descgen.core.llm.LlmEndpoint;
+import pl.descgen.core.llm.LlmImportReport;
 import pl.descgen.core.llm.LlmModel;
-import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.port.in.DescriptionView;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
@@ -270,26 +270,16 @@ final class Responses {
     }
 
     /** Endpoints, models and stage defaults in the shape the PUT endpoints take; never keys or header values. */
-    static Map<String, @Nullable Object> llmConfiguration(List<LlmEndpoint> endpoints, List<LlmModel> models,
-            Map<LlmStage, String> defaults) {
+    static Map<String, @Nullable Object> llmImport(LlmImportReport report) {
         Map<String, @Nullable Object> out = new LinkedHashMap<>();
-        out.put("endpoints", endpoints.stream().map(e -> withoutLinks(endpoint(e))).toList());
-        out.put("models", models.stream().map(m -> withoutLinks(model(m))).toList());
-        Map<String, String> stageDefaults = new LinkedHashMap<>();
-        for (LlmStage stage : LlmStage.values()) {
-            String model = defaults.get(stage);
-            if (model != null) {
-                stageDefaults.put(stage.name(), model);
-            }
-        }
-        out.put("stageDefaults", stageDefaults);
+        out.put("endpointsCreated", report.endpointsCreated());
+        out.put("modelsCreated", report.modelsCreated());
+        Map<String, String> defaults = new LinkedHashMap<>();
+        report.defaultsSet().forEach((stage, model) -> defaults.put(stage.name(), model));
+        out.put("defaultsSet", defaults);
+        out.put("kept", report.kept());
+        out.put("secretsToEnter", report.secretsToEnter());
         return out;
-    }
-
-    private static Map<String, @Nullable Object> withoutLinks(Map<String, @Nullable Object> resource) {
-        resource.remove("_links");
-        resource.remove("version");
-        return resource;
     }
 
     static Map<String, @Nullable Object> promptImport(PromptImportReport report) {

@@ -85,6 +85,13 @@ public final class JsonPromptFileFormat implements PromptFileFormat {
         if (format != null && !FORMAT.equals(format.asString())) {
             throw new InvalidInputException(CODE, "this is not a prompt file (format " + format + ")");
         }
+        JsonNode version = root.get("formatVersion");
+        // files written before the format fields existed have none; any other version is not ours to guess at
+        if (version != null && !(version.isIntegralNumber() && version.canConvertToInt()
+                && version.intValue() == FORMAT_VERSION)) {
+            throw new InvalidInputException(CODE, "unsupported formatVersion " + version + "; this service reads "
+                    + "version " + FORMAT_VERSION);
+        }
         List<PromptBundle> out = new ArrayList<>();
         for (JsonNode node : root.get("prompts")) {
             out.add(prompt(node, out.size() + 1));

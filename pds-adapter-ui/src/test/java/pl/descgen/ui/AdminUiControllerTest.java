@@ -20,7 +20,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.job.JobRequest;
+import pl.descgen.core.llm.LlmConfiguration;
+import pl.descgen.core.llm.LlmModel;
+import pl.descgen.core.llm.LlmProvider;
 import pl.descgen.core.llm.LlmStage;
+import pl.descgen.core.llm.ModelParameters;
 import pl.descgen.core.llm.ModelSelection;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
@@ -287,6 +291,59 @@ class AdminUiControllerTest {
         mvc.perform(multipart("/admin/prompts/import").file("file", new byte[] {'{', '}'}))
                 .andExpect(flash().attribute("message",
                         "Imported: 0 new version(s), 0 category assignment(s); categories not found here: gone"));
+    }
+
+    @Test
+    void editsAnEndpointAndAModelWithoutRetypingSecrets() throws Exception {
+        world.llmAdmin.saveEndpoint(new pl.descgen.core.llm.LlmEndpoint("openai", LlmProvider.OPENAI,
+                URI.create("https://api.openai.com/v1"), new pl.descgen.core.llm.ApiKey("sk-1"),
+                Map.of("OpenAI-Project", "proj", "OpenAI-Organization", "org"), java.time.Duration.ofSeconds(90), 1,
+                0));
+        mvc.perform(get("/admin/llm").param("endpoint", "openai"))
+                .andExpect(model().attribute("editHeaders", "OpenAI-Organization:\nOpenAI-Project:"))
+                .andExpect(model().attributeExists("editEndpoint"))
+                .andExpect(model().attributeDoesNotExist("editModel"));
+        mvc.perform(get("/admin/llm").param("model", "vision")).andExpect(model().attributeExists("editModel"));
+        mvc.perform(get("/admin/llm").param("model", "ghost")).andExpect(view().name("admin/error"));
+
+        // an empty key keeps the key, a name without a value keeps the value, a removed line drops the header
+        mvc.perform(post("/admin/llm/endpoints").param("name", "openai").param("provider", "OPENAI")
+                        .param("apiKey", "").param("timeoutSeconds", "200").param("maxConcurrency", "3")
+                        .param("extraHeaders", "OpenAI-Project:\n\n  X-Team: blue  "))
+                .andExpect(redirectedUrl("/admin/llm"));
+        pl.descgen.core.llm.LlmEndpoint saved = world.llmAdmin.endpoint("openai");
+        Assertions.assertThat(saved.apiKey()).isEqualTo(new pl.descgen.core.llm.ApiKey("sk-1"));
+        Assertions.assertThat(saved.extraHeaders()).containsExactlyInAnyOrderEntriesOf(
+                Map.of("OpenAI-Project", "proj", "X-Team", "blue"));
+        Assertions.assertThat(saved.timeout()).hasSeconds(200);
+        // a form without the headers field (an older page) keeps them
+        mvc.perform(post("/admin/llm/endpoints").param("name", "openai").param("provider", "OPENAI"));
+        Assertions.assertThat(world.llmAdmin.endpoint("openai").extraHeaders()).hasSize(2);
+        mvc.perform(post("/admin/llm/endpoints").param("name", "openai").param("provider", "OPENAI")
+                .param("extraHeaders", "New-Header")).andExpect(view().name("admin/error"));
+        mvc.perform(post("/admin/llm/endpoints").param("name", "openai").param("provider", "OPENAI")
+                .param("extraHeaders", ": value")).andExpect(view().name("admin/error"));
+
+        mvc.perform(post("/admin/llm/models").param("name", "vision").param("endpoint", "lmstudio")
+                .param("remoteModelId", "qwen3-vl").param("maxRetries", "3").param("temperature", "0.5")
+                .param("capabilities", "VISION", "JSON_SCHEMA")).andExpect(redirectedUrl("/admin/llm"));
+        Assertions.assertThat(world.llmAdmin.model("vision").parameters()).isEqualTo(new ModelParameters(0.5, null, 3));
+    }
+
+    @Test
+    void importsAModelsConfiguration() throws Exception {
+        world.llmConfigFiles.toRead = new LlmConfiguration(
+                List.of(new LlmConfiguration.Endpoint("lan", LlmProvider.LM_STUDIO,
+                        URI.create("http://localhost:1234/v1"), null, true, Map.of(), List.of("X-Team"),
+                        java.time.Duration.ofMinutes(2), 1)),
+                List.of(new LlmModel("vision", "lan", "other", ModelParameters.DEFAULT, java.util.Set.of(), 0)),
+                Map.of());
+        mvc.perform(multipart("/admin/llm/import").file("file", new byte[] {'{', '}'}))
+                .andExpect(redirectedUrl("/admin/llm"))
+                .andExpect(flash().attribute("message", "Imported: 1 endpoint(s), 0 model(s), 0 stage default(s); "
+                        + "already here, kept as they are: model vision; not in the file, enter them by editing the "
+                        + "endpoint: lan: API key, lan: header X-Team"));
+        Assertions.assertThat(world.llmAdmin.endpoint("lan").timeout()).hasSeconds(120);
     }
 
     @Test

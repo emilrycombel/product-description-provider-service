@@ -63,6 +63,11 @@ class JsonPromptFileFormatTest {
         assertThatThrownBy(() -> format.read(in("[]"))).hasMessageContaining("\"prompts\" array");
         assertThatThrownBy(() -> format.read(in("{\"format\": \"other\", \"prompts\": []}")))
                 .hasMessageContaining("not a prompt file");
+        for (String version : List.of("2", "\"1\"", "1.5")) {
+            assertThatThrownBy(() -> format.read(in("{\"formatVersion\": " + version + ", \"prompts\": []}")))
+                    .as(version).hasMessageContaining("unsupported formatVersion");
+        }
+        assertThat(format.read(in("{\"format\": \"pds-prompts\", \"formatVersion\": 1, \"prompts\": []}"))).isEmpty();
         assertThatThrownBy(() -> format.read(in("{\"prompts\": [1]}"))).hasMessageContaining("prompt 1 is not");
         assertThatThrownBy(() -> format.read(in("{\"prompts\": [{\"stage\": \"POLISH\", \"versions\": []}]}")))
                 .hasMessageContaining("needs a text \"name\"");

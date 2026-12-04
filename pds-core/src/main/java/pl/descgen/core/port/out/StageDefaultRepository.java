@@ -13,5 +13,12 @@ public interface StageDefaultRepository {
 
     void set(LlmStage stage, String modelName);
 
+    /**
+     * Sets the default unless the stage has one, checking and setting in one atomic step.
+     *
+     * @return true when set, false when the stage already had a default (left unchanged)
+     */
+    boolean setIfAbsent(LlmStage stage, String modelName);
+
     void clear(LlmStage stage);
 }
