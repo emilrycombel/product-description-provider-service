@@ -19,7 +19,6 @@ import pl.descgen.core.job.JobTicket;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmImportReport;
 import pl.descgen.core.llm.LlmModel;
-import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.port.in.DescriptionView;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
