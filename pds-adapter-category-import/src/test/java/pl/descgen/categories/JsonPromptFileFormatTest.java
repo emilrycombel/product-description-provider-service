@@ -87,18 +87,18 @@ class JsonPromptFileFormatTest {
 
     @Test
     void refusesFilesTooLargeOrUnreadable() {
-        InputStream huge = new InputStream() {
-            private long left = 20L * 1024 * 1024 + 2;
-
-            @Override
-            public int read() {
-                return left-- > 0 ? ' ' : -1;
-            }
-        };
-        assertThatThrownBy(() -> format.read(huge)).hasMessageContaining("larger than 20 MB");
+        byte[] spaces = new byte[20 * 1024 * 1024 + 2];
+        java.util.Arrays.fill(spaces, (byte) ' ');
+        assertThatThrownBy(() -> format.read(new ByteArrayInputStream(spaces)))
+                .hasMessageContaining("larger than 20 MB");
         InputStream broken = new InputStream() {
             @Override
             public int read() throws IOException {
+                throw new IOException("disk gone");
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
                 throw new IOException("disk gone");
             }
         };
