@@ -221,20 +221,52 @@ public final class LlmAdminService implements LlmAdministration {
         planEndpoints(file, plan);
         planModels(file, plan);
         planDefaults(file, plan);
-        plan.endpoints().forEach(endpoints::save);
-        plan.models().values().forEach(models::save);
-        plan.defaults().forEach(defaults::set);
-        return new LlmImportReport(plan.endpoints().stream().map(LlmEndpoint::name).toList(),
-                List.copyOf(plan.models().keySet()), plan.defaults(), plan.kept(), plan.secrets());
+        return write(plan);
+    }
+
+    /**
+     * Writes the plan. Each row is inserted only if it is still absent, in one atomic step, so a row
+     * created by someone else since the plan was made is kept as it is and reported under kept.
+     */
+    private LlmImportReport write(ImportPlan plan) {
+        List<String> kept = new ArrayList<>(plan.kept());
+        List<String> endpointsCreated = new ArrayList<>();
+        List<String> secrets = new ArrayList<>();
+        for (LlmEndpoint e : plan.endpoints()) {
+            if (endpoints.insertIfAbsent(e)) {
+                endpointsCreated.add(e.name());
+                plan.secrets().getOrDefault(e.name(), List.of())
+                        .forEach(secret -> secrets.add(e.name() + ": " + secret));
+            } else {
+                kept.add("endpoint " + e.name());
+            }
+        }
+        List<String> modelsCreated = new ArrayList<>();
+        for (LlmModel m : plan.models().values()) {
+            if (models.insertIfAbsent(m)) {
+                modelsCreated.add(m.name());
+            } else {
+                kept.add("model " + m.name());
+            }
+        }
+        Map<LlmStage, String> defaultsSet = new EnumMap<>(LlmStage.class);
+        plan.defaults().forEach((stage, name) -> {
+            if (defaults.setIfAbsent(stage, name)) {
+                defaultsSet.put(stage, name);
+            } else {
+                kept.add("default " + stage + " (" + defaults.find(stage).orElse("none") + ")");
+            }
+        });
+        return new LlmImportReport(endpointsCreated, modelsCreated, defaultsSet, kept, secrets);
     }
 
     /** What an import will write, collected before anything is written. */
     private record ImportPlan(List<LlmEndpoint> endpoints, Map<String, LlmModel> models,
-            Map<LlmStage, String> defaults, List<String> kept, List<String> secrets) {
+            Map<LlmStage, String> defaults, List<String> kept, Map<String, List<String>> secrets) {
 
         ImportPlan() {
             this(new ArrayList<>(), new LinkedHashMap<>(), new EnumMap<>(LlmStage.class), new ArrayList<>(),
-                    new ArrayList<>());
+                    new LinkedHashMap<>());
         }
     }
 
@@ -253,7 +285,7 @@ public final class LlmAdminService implements LlmAdministration {
                         + ") needs an API key: exports leave keys out, so add \"apiKey\" to it in the file");
             }
             plan.endpoints().add(keySafe(e.toEndpoint()));
-            e.missingSecrets().forEach(secret -> plan.secrets().add(e.name() + ": " + secret));
+            plan.secrets().put(e.name(), e.missingSecrets());
         }
     }
 
@@ -263,30 +295,25 @@ public final class LlmAdminService implements LlmAdministration {
             if (!seen.add(m.name())) {
                 throw new InvalidInputException("model '" + m.name() + "' appears twice in the file");
             }
-            if (models.find(m.name()).isPresent()) {
-                plan.kept().add("model " + m.name());
-                continue;
-            }
+            // checked for every model in the file, also one that is kept, so a broken file is refused whole
             boolean endpointKnown = endpoints.find(m.endpointName()).isPresent()
                     || plan.endpoints().stream().anyMatch(e -> e.name().equals(m.endpointName()));
             if (!endpointKnown) {
                 throw new InvalidInputException("UNKNOWN_ENDPOINT", "model '" + m.name() + "' uses endpoint '"
                         + m.endpointName() + "', which is neither here nor in the file");
             }
-            plan.models().put(m.name(), m.withVersion(1));
+            if (models.find(m.name()).isPresent()) {
+                plan.kept().add("model " + m.name());
+            } else {
+                plan.models().put(m.name(), m.withVersion(1));
+            }
         }
     }
 
     private void planDefaults(LlmConfiguration file, ImportPlan plan) {
         Map<LlmStage, String> current = defaults.findAll();
         file.stageDefaults().forEach((stage, name) -> {
-            String here = current.get(stage);
-            if (here != null) {
-                if (!here.equals(name)) {
-                    plan.kept().add("default " + stage + " (" + here + ")");
-                }
-                return;
-            }
+            // checked for every default in the file, also one for a stage that keeps its default
             LlmModel model = Optional.ofNullable(plan.models().get(name)).or(() -> models.find(name))
                     .orElseThrow(() -> new InvalidInputException("UNKNOWN_MODEL", "the default for " + stage
                             + " is model '" + name + "', which is neither here nor in the file"));
@@ -294,7 +321,12 @@ public final class LlmAdminService implements LlmAdministration {
                 throw new InvalidInputException("MISSING_CAPABILITY", "model '" + name + "' lacks "
                         + stage.requiredCapabilities() + " needed by " + stage);
             }
-            plan.defaults().put(stage, name);
+            String here = current.get(stage);
+            if (here == null) {
+                plan.defaults().put(stage, name);
+            } else if (!here.equals(name)) {
+                plan.kept().add("default " + stage + " (" + here + ")");
+            }
         });
     }
 }

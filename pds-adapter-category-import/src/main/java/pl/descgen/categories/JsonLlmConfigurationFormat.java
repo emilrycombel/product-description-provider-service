@@ -113,6 +113,13 @@ public final class JsonLlmConfigurationFormat implements LlmConfigurationFormat 
         if (format != null && !FORMAT.equals(format.asString())) {
             throw new InvalidInputException(CODE, "this is not a models configuration file (format " + format + ")");
         }
+        JsonNode version = root.get("formatVersion");
+        // files written before the format fields existed have none; any other version is not ours to guess at
+        if (version != null && !(version.isIntegralNumber() && version.canConvertToInt()
+                && version.intValue() == FORMAT_VERSION)) {
+            throw new InvalidInputException(CODE, "unsupported formatVersion " + version + "; this service reads "
+                    + "version " + FORMAT_VERSION);
+        }
         List<LlmConfiguration.Endpoint> endpoints = new ArrayList<>();
         for (JsonNode node : array(root, "endpoints")) {
             endpoints.add(endpoint(node, "endpoint " + (endpoints.size() + 1)));

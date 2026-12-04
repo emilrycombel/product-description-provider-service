@@ -364,6 +364,30 @@ class JooqRepositoriesIT {
     }
 
     @Test
+    void insertIfAbsentLeavesExistingRowsAlone() {
+        AesGcmSecretCipher cipher = new AesGcmSecretCipher(Base64.getEncoder().encodeToString(new byte[32]));
+        JooqLlmEndpointRepository endpoints = new JooqLlmEndpointRepository(dsl, cipher);
+        JooqLlmModelRepository models = new JooqLlmModelRepository(dsl);
+        JooqStageDefaultRepository defaults = new JooqStageDefaultRepository(dsl);
+        LlmEndpoint endpoint = new LlmEndpoint("lan", LlmProvider.LM_STUDIO, URI.create("http://localhost:1234/v1"),
+                null, Map.of(), Duration.ofSeconds(30), 1, 1);
+        LlmModel model = new LlmModel("m", "lan", "first", ModelParameters.DEFAULT, Set.of(), 1);
+
+        assertThat(endpoints.insertIfAbsent(endpoint)).isTrue();
+        assertThat(endpoints.insertIfAbsent(new LlmEndpoint("lan", LlmProvider.LITELLM,
+                URI.create("http://localhost:4000/v1"), null, Map.of(), Duration.ofSeconds(5), 2, 1))).isFalse();
+        assertThat(models.insertIfAbsent(model)).isTrue();
+        assertThat(models.insertIfAbsent(new LlmModel("m", "lan", "second", ModelParameters.DEFAULT, Set.of(), 1)))
+                .isFalse();
+        assertThat(defaults.setIfAbsent(LlmStage.POLISH, "m")).isTrue();
+        assertThat(defaults.setIfAbsent(LlmStage.POLISH, "other")).isFalse();
+
+        assertThat(endpoints.find("lan")).contains(endpoint);
+        assertThat(models.find("m")).contains(model);
+        assertThat(defaults.find(LlmStage.POLISH)).contains("m");
+    }
+
+    @Test
     void jobQueueClaimsRetriesAndEnforcesOneActiveJob() {
         JooqJobQueue queue = new JooqJobQueue(dsl);
         JobRequest request = new JobRequest.GenerateDescription(null, "pl-PL", ModelSelection.NONE, false,

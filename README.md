@@ -298,9 +298,11 @@ on the endpoint. An `OPENAI` endpoint needs its key in the file. Keys and header
 listed under `secretsToEnter`, and you enter them by saving the endpoint again.
 
 An import only adds: endpoints and models whose names are not here yet, and defaults for stages
-without one. What is already here is kept as it is and listed under `kept`. A model on an unknown
-endpoint, a default naming an unknown model or one without the stage's capabilities, or a missing
-required key refuses the whole file before anything changes.
+without one. What is already here is kept as it is and listed under `kept`, including a row someone
+else saves while the import runs: each row is inserted only if it is still absent, in one atomic
+step. Every entry of the file is checked, kept ones included, and a model on an unknown endpoint, a
+default naming an unknown model or one without the stage's capabilities, a missing required key or
+an unsupported `formatVersion` refuses the whole file before anything changes.
 
 ### Jobs
 

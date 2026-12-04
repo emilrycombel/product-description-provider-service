@@ -96,7 +96,7 @@
                     th:selected="${editModel?.endpointName() == e.name()}"></option></select>
             <input name="remoteModelId" placeholder="remote model id" required
                    th:value="${editModel?.remoteModelId()}" th:autofocus="${editModel != null}">
-            <input name="temperature" type="number" step="0.1" min="0" max="2" placeholder="temp" style="width:5em"
+            <input name="temperature" type="number" step="any" min="0" max="2" placeholder="temp" style="width:5em"
                    th:value="${editModel?.parameters()?.temperature()}">
             <input name="maxOutputTokens" type="number" min="64" placeholder="max tokens" style="width:7em"
                    th:value="${editModel?.parameters()?.maxOutputTokens()}">

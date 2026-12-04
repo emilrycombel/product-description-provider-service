@@ -148,6 +148,7 @@ class JsonLlmConfigurationFormatTest {
                 "{\"models\": [{\"name\": \"m\", \"endpoint\": \"e\"}]}",
                 "{\"stageDefaults\": []}", "{\"stageDefaults\": {\"POLISH\": 3}}",
                 "{\"stageDefaults\": {\"NOPE\": \"m\"}}",
+                "{\"formatVersion\": 2}", "{\"formatVersion\": \"1\"}", "{\"formatVersion\": 1.5}",
                 "{\"endpoints\": [{\"name\": \"x\", \"provider\": \"LM_STUDIO\", \"maxConcurrency\": 9999999999}]}",
                 "{\"models\": [{\"name\": \"m\", \"endpoint\": \"e\", \"remoteModelId\": \"r\","
                         + " \"maxOutputTokens\": \"many\"}]}")) {

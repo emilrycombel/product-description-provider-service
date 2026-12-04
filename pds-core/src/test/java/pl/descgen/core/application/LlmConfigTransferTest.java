@@ -16,6 +16,7 @@ import pl.descgen.core.common.InvalidInputException;
 import pl.descgen.core.llm.ApiKey;
 import pl.descgen.core.llm.Capability;
 import pl.descgen.core.llm.LlmConfiguration;
+import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmImportReport;
 import pl.descgen.core.llm.LlmModel;
 import pl.descgen.core.llm.LlmProvider;
@@ -132,6 +133,52 @@ class LlmConfigTransferTest {
         assertThat(world.llmAdmin.endpoints()).isEmpty();
         assertThat(world.llmAdmin.models()).isEmpty();
         assertThat(world.llmAdmin.stageDefaults()).isEmpty();
+    }
+
+    @Test
+    void checksEveryEntryEvenOneThatWouldBeKept() {
+        CoreWorld world = new CoreWorld().configured();
+        LlmConfiguration.Endpoint fresh = endpoint("fresh", LlmProvider.LM_STUDIO, "http://localhost:1234/v1", null,
+                false, Map.of(), List.of());
+
+        // "vision" is kept here, but the file's entry points at an endpoint nobody has
+        assertRefused(world, new LlmConfiguration(List.of(fresh), List.of(model("vision", "ghost", Set.of())),
+                Map.of()), "UNKNOWN_ENDPOINT", "ghost");
+        // EXTRACTION keeps its default here, but the file names a model nobody has
+        assertRefused(world, new LlmConfiguration(List.of(fresh), List.of(), Map.of(LlmStage.EXTRACTION, "ghost")),
+                "UNKNOWN_MODEL", "ghost");
+        world.defaults.set(LlmStage.VISION, "vision");
+        assertRefused(world, new LlmConfiguration(List.of(fresh), List.of(), Map.of(LlmStage.VISION, "writer")),
+                "MISSING_CAPABILITY", "VISION");
+
+        assertThat(world.llmAdmin.endpoints()).extracting(LlmEndpoint::name).containsExactly("lmstudio");
+    }
+
+    @Test
+    void keepsRowsWrittenByOthersWhileImporting() {
+        CoreWorld world = new CoreWorld();
+        LlmConfiguration.Endpoint lan = endpoint("lan", LlmProvider.LM_STUDIO, "http://localhost:1234/v1", null,
+                true, Map.of(), List.of());
+        LlmEndpoint theirs = endpoint("lan", LlmProvider.LITELLM, "http://localhost:4000/v1", null, false, Map.of(),
+                List.of()).toEndpoint();
+        LlmModel theirModel = model("m", "lan", Set.of());
+        world.endpoints.beforeInsert = () -> {
+            // someone else saves the same names between the import's checks and its writes
+            world.endpoints.byName.put("lan", theirs);
+            world.models.byName.put("m", theirModel);
+            world.defaults.set(LlmStage.POLISH, "m");
+        };
+
+        LlmImportReport report = world.llmAdmin.importConfiguration(new LlmConfiguration(List.of(lan),
+                List.of(model("m", "lan", Set.of(Capability.JSON_MODE))), Map.of(LlmStage.POLISH, "m")));
+
+        assertThat(report.endpointsCreated()).isEmpty();
+        assertThat(report.modelsCreated()).isEmpty();
+        assertThat(report.defaultsSet()).isEmpty();
+        assertThat(report.secretsToEnter()).isEmpty();
+        assertThat(report.kept()).containsExactly("endpoint lan", "model m", "default POLISH (m)");
+        assertThat(world.llmAdmin.endpoint("lan")).isEqualTo(theirs);
+        assertThat(world.llmAdmin.model("m")).isEqualTo(theirModel);
     }
 
     private static void assertRefused(CoreWorld world, LlmConfiguration file, String code, String message) {

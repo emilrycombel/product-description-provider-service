@@ -39,6 +39,25 @@ public final class JooqLlmEndpointRepository implements LlmEndpointRepository {
 
     @Override
     public void save(LlmEndpoint e) {
+        Map<Field<?>, @Nullable Object> values = values(e);
+        dsl.insertInto(Db.Endpoint.T)
+                .set(Db.Endpoint.NAME, e.name())
+                .set(values)
+                .onConflict(Db.Endpoint.NAME).doUpdate()
+                .set(values)
+                .execute();
+    }
+
+    @Override
+    public boolean insertIfAbsent(LlmEndpoint e) {
+        return dsl.insertInto(Db.Endpoint.T)
+                .set(Db.Endpoint.NAME, e.name())
+                .set(values(e))
+                .onConflict(Db.Endpoint.NAME).doNothing()
+                .execute() == 1;
+    }
+
+    private Map<Field<?>, @Nullable Object> values(LlmEndpoint e) {
         ApiKey apiKey = e.apiKey();
         byte[] key = apiKey == null ? null : cipher.encrypt(apiKey.value());
         Map<Field<?>, @Nullable Object> values = new LinkedHashMap<>();
@@ -49,12 +68,7 @@ public final class JooqLlmEndpointRepository implements LlmEndpointRepository {
         values.put(Db.Endpoint.TIMEOUT_MS, e.timeout().toMillis());
         values.put(Db.Endpoint.MAX_CONCURRENCY, e.maxConcurrency());
         values.put(Db.Endpoint.VERSION, e.version());
-        dsl.insertInto(Db.Endpoint.T)
-                .set(Db.Endpoint.NAME, e.name())
-                .set(values)
-                .onConflict(Db.Endpoint.NAME).doUpdate()
-                .set(values)
-                .execute();
+        return values;
     }
 
     @Override

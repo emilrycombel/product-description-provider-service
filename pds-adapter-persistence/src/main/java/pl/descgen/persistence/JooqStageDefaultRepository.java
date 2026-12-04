@@ -41,6 +41,15 @@ public final class JooqStageDefaultRepository implements StageDefaultRepository 
     }
 
     @Override
+    public boolean setIfAbsent(LlmStage stage, String modelName) {
+        return dsl.insertInto(Db.StageDefault.T)
+                .set(Db.StageDefault.STAGE, stage.name())
+                .set(Db.StageDefault.MODEL_NAME, modelName)
+                .onConflict(Db.StageDefault.STAGE).doNothing()
+                .execute() == 1;
+    }
+
+    @Override
     public void clear(LlmStage stage) {
         dsl.deleteFrom(Db.StageDefault.T).where(Db.StageDefault.STAGE.eq(stage.name())).execute();
     }
