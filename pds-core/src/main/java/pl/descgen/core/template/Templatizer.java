@@ -60,6 +60,42 @@ public final class Templatizer {
 
     public Result templatise(String title, List<DescriptionSection> sections, StructuredData data,
             Set<String> variantKeys) {
+        List<String> tooShort = new ArrayList<>();
+        Variants variants = variants(data, variantKeys, tooShort);
+        List<String> htmlTexts = new ArrayList<>();
+        sections.forEach(s -> s.texts().forEach(t -> htmlTexts.add(t.html())));
+        Optional<String> problem = tooShort.stream().findFirst()
+                .or(() -> overlapping(variants))
+                .or(() -> placeholderSyntax(title, htmlTexts))
+                .or(() -> ambiguous(variants.literals(), data, title, htmlTexts))
+                .or(() -> variants.colour() == null ? Optional.empty()
+                        : unfillableForm(variants.colour(), title, htmlTexts))
+                .or(() -> variants.count() == null ? Optional.empty()
+                        : countWithoutUnit(variants.count(), title, htmlTexts));
+        if (problem.isPresent()) {
+            return Result.refuse(problem.get());
+        }
+        Set<String> used = new LinkedHashSet<>();
+        String titleTemplate = replace(title, variants, false, used);
+        List<DescriptionSection> templated = new ArrayList<>();
+        for (DescriptionSection section : sections) {
+            List<DescriptionItem> items = new ArrayList<>();
+            for (DescriptionItem item : section.items()) {
+                items.add(item instanceof DescriptionItem.Text text
+                        ? new DescriptionItem.Text(replace(text.html(), variants, true, used))
+                        : item);
+            }
+            templated.add(section.withItems(items));
+        }
+        return new Result(titleTemplate, templated, used, null);
+    }
+
+    /**
+     * The product's variant values: a colour that is a Polish adjective and a pieces count are
+     * located by form and by unit, every other value as written. Values too short to locate are
+     * reported in {@code tooShort}.
+     */
+    private static Variants variants(StructuredData data, Set<String> variantKeys, List<String> tooShort) {
         Map<String, String> literals = new LinkedHashMap<>();
         PolishAdjective colour = null;
         String count = null;
@@ -75,56 +111,32 @@ public final class Templatizer {
                     : Optional.empty();
             if (adjective.isPresent()) {
                 colour = adjective.get();
-                continue;
-            }
-            if (FactKeys.PIECES_IN_PACKAGE.equals(key) && COUNT_VALUE.matcher(literal).matches()) {
+            } else if (FactKeys.PIECES_IN_PACKAGE.equals(key) && COUNT_VALUE.matcher(literal).matches()) {
                 count = literal;
-                continue;
+            } else if (literal.length() < MIN_LITERAL_LENGTH) {
+                tooShort.add("value of " + key + " is too short to locate: '" + literal + "'");
+            } else {
+                literals.put(key, literal);
             }
-            if (literal.length() < MIN_LITERAL_LENGTH) {
-                return Result.refuse("value of " + key + " is too short to locate: '" + literal + "'");
-            }
-            literals.put(key, literal);
         }
-        Map<String, String> values = new LinkedHashMap<>(literals);
-        if (colour != null) {
-            values.put(FactKeys.COLOR, colour.form("y"));
+        return new Variants(literals, colour, count);
+    }
+
+    /** Values that contain each other cannot be told apart; the colour counts by its base form. */
+    private static Optional<String> overlapping(Variants variants) {
+        Map<String, String> values = new LinkedHashMap<>(variants.literals());
+        if (variants.colour() != null) {
+            values.put(FactKeys.COLOR, variants.colour().form("y"));
         }
-        Optional<String> clash = overlapping(values);
-        if (clash.isPresent()) {
-            return Result.refuse(clash.get());
-        }
-        List<String> htmlTexts = new ArrayList<>();
-        sections.forEach(s -> s.texts().forEach(t -> htmlTexts.add(t.html())));
+        return overlapping(values);
+    }
+
+    private static Optional<String> placeholderSyntax(String title, List<String> htmlTexts) {
         List<String> texts = new ArrayList<>(htmlTexts);
         texts.add(title);
-        for (String text : texts) {
-            if (Placeholders.ANY.matcher(text).find()) {
-                return Result.refuse("description already contains placeholder syntax");
-            }
-        }
-        Variants variants = new Variants(literals, colour, count);
-        Optional<String> ambiguity = ambiguous(literals, data, title, htmlTexts)
-                .or(() -> variants.colour() == null ? Optional.empty()
-                        : unfillableForm(variants.colour(), title, htmlTexts))
-                .or(() -> variants.count() == null ? Optional.empty()
-                        : countWithoutUnit(variants.count(), title, htmlTexts));
-        if (ambiguity.isPresent()) {
-            return Result.refuse(ambiguity.get());
-        }
-        Set<String> used = new LinkedHashSet<>();
-        String titleTemplate = replace(title, variants, false, used);
-        List<DescriptionSection> templated = new ArrayList<>();
-        for (DescriptionSection section : sections) {
-            List<DescriptionItem> items = new ArrayList<>();
-            for (DescriptionItem item : section.items()) {
-                items.add(item instanceof DescriptionItem.Text text
-                        ? new DescriptionItem.Text(replace(text.html(), variants, true, used))
-                        : item);
-            }
-            templated.add(section.withItems(items));
-        }
-        return new Result(titleTemplate, templated, used, null);
+        return texts.stream().anyMatch(t -> Placeholders.ANY.matcher(t).find())
+                ? Optional.of("description already contains placeholder syntax")
+                : Optional.empty();
     }
 
     private static Optional<String> overlapping(Map<String, String> literals) {
