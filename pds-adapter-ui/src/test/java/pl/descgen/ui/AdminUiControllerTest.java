@@ -285,7 +285,8 @@ class AdminUiControllerTest {
                         org.hamcrest.Matchers.containsString("created imported"),
                         org.hamcrest.Matchers.containsString("not found here: gone"))));
         mvc.perform(multipart("/admin/prompts/import").file("file", new byte[] {'{', '}'}))
-                .andExpect(flash().attribute("message", "Imported: 0 new version(s), 0 category assignment(s)"));
+                .andExpect(flash().attribute("message",
+                        "Imported: 0 new version(s), 0 category assignment(s); categories not found here: gone"));
     }
 
     @Test
