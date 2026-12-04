@@ -10,17 +10,31 @@
         <p class="muted">A category prompt replaces the default description prompt entirely. Output format rules are
             added by the service and enforced in code.</p>
         <table>
-            <tr><th>Name</th><th>Stage</th><th>Default</th><th></th></tr>
-            <tr th:each="p : ${prompts}">
+            <tr><th>Name</th><th>Stage</th><th>Default</th><th>Versions</th><th>Latest</th><th></th></tr>
+            <tr th:each="p : ${prompts}" th:with="vs=${versions.get(p.name())}">
                 <td><a th:href="@{/admin/prompts/{n}(n=${p.name()})}" th:text="${p.name()}"></a></td>
                 <td th:text="${p.stage()}"></td>
                 <td th:text="${p.isDefault() ? 'yes' : ''}"></td>
+                <td><a th:href="@{/admin/prompts/{n}(n=${p.name()})}" th:text="${vs.size()}"></a></td>
+                <td class="muted" th:text="${vs.isEmpty()} ? '' : 'v' + ${vs[0].version()} + ' · ' + ${vs[0].createdAt()}"></td>
                 <td>
                     <form th:unless="${p.isDefault()}" class="inline" method="post"
                           th:action="@{/admin/prompts/{n}/default(n=${p.name()})}"><button>Make default</button></form>
                 </td>
             </tr>
         </table>
+    </section>
+    <section class="card">
+        <h2>Export and import</h2>
+        <p><a href="/api/v1/prompts:export">Download all prompts</a>
+            <span class="muted">— every prompt with all its versions, defaults and category assignments, as JSON</span></p>
+        <form method="post" action="/admin/prompts/import" enctype="multipart/form-data" class="toolbar">
+            <input type="file" name="file" accept="application/json,.json" required>
+            <button>Import prompts</button>
+        </form>
+        <p class="muted">An import only adds: missing prompts, versions whose text a prompt does not have (the file's
+            current text becomes the newest version), defaults and category assignments. Nothing is deleted, and a
+            file with a problem is refused before anything changes.</p>
     </section>
     <section class="card">
         <h2>New prompt</h2>

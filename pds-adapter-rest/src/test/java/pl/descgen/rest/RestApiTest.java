@@ -350,4 +350,40 @@ class RestApiTest {
         org.assertj.core.api.Assertions.assertThat(world.llmAdmin.stageDefaults())
                 .containsEntry(pl.descgen.core.llm.LlmStage.EXTRACTION, "vision");
     }
+
+    @Test
+    void promptsCanBeExportedAndImported() throws Exception {
+        mvc.perform(get("/api/v1/prompts:export")).andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString("prompts.json")));
+        org.assertj.core.api.Assertions.assertThat(world.promptFiles.written).isNotEmpty();
+
+        world.promptFiles.toRead.add(new pl.descgen.core.prompt.PromptBundle("imported",
+                pl.descgen.core.llm.LlmStage.DESCRIPTION, false,
+                List.of(new pl.descgen.core.prompt.PromptBundle.Version(1, "text", null)),
+                List.of(CoreWorld.GLASS, pl.descgen.core.category.CategoryId.of("gone"))));
+        mvc.perform(post("/api/v1/prompts:import").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.created[0]").value("imported"))
+                .andExpect(jsonPath("$.versionsAdded").value(1))
+                .andExpect(jsonPath("$.assignments").value(1))
+                .andExpect(jsonPath("$.skippedCategories[0]").value("gone"));
+        byte[] file = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        mvc.perform(multipart("/api/v1/prompts:import").file("file", file))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.created").isEmpty())
+                .andExpect(jsonPath("$.versionsAdded").value(0));
+    }
+
+    @Test
+    void modelsConfigurationExportsWithoutSecrets() throws Exception {
+        mvc.perform(get("/api/v1/llm-config:export")).andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString("models-config.json")))
+                .andExpect(jsonPath("$.endpoints[0].name").exists())
+                .andExpect(jsonPath("$.endpoints[0].hasApiKey").exists())
+                .andExpect(jsonPath("$.endpoints[0].apiKey").doesNotExist())
+                .andExpect(jsonPath("$.endpoints[0]._links").doesNotExist())
+                .andExpect(jsonPath("$.endpoints[0].version").doesNotExist())
+                .andExpect(jsonPath("$.models[0].remoteModelId").exists())
+                .andExpect(jsonPath("$.stageDefaults.EXTRACTION").value("vision"));
+    }
 }

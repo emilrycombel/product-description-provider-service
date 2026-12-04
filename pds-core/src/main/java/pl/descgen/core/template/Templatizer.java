@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,6 +25,13 @@ import pl.descgen.core.product.StructuredData;
 public final class Templatizer {
 
     static final int MIN_LITERAL_LENGTH = 2;
+    /** A pieces-in-package value located by its unit rather than on its own. */
+    private static final Pattern COUNT_VALUE = Pattern.compile("[1-9]\\d{0,3}");
+    /** Units that make a number a pieces count: "2 szt.", "3 sztuki", "2-pak". */
+    private static final String COUNT_UNIT = "(?i:\\s?-?(?:sztuki|sztuka|sztuk|szt|pak|pack|pcs)(?!\\p{L}))";
+    /** "1 x Zestaw" in package contents multiplies an item; it is not the pieces count. */
+    private static final Pattern MULTIPLIER = Pattern.compile("\\s?[x×](?!\\p{L})");
+    private static final Pattern WORD = Pattern.compile("\\p{L}+");
 
     /**
      * Templatised title and sections, or the reason it was refused.
@@ -53,6 +61,8 @@ public final class Templatizer {
     public Result templatise(String title, List<DescriptionSection> sections, StructuredData data,
             Set<String> variantKeys) {
         Map<String, String> literals = new LinkedHashMap<>();
+        PolishAdjective colour = null;
+        String count = null;
         for (String key : new TreeSet<>(variantKeys)) {
             Optional<Fact> fact = data.fact(key);
             if (fact.isEmpty()) {
@@ -61,12 +71,26 @@ public final class Templatizer {
             String literal = FactKeys.isMultiValued(key)
                     ? String.join(", ", fact.get().values())
                     : fact.get().firstValue();
+            Optional<PolishAdjective> adjective = FactKeys.COLOR.equals(key) ? PolishAdjective.of(literal)
+                    : Optional.empty();
+            if (adjective.isPresent()) {
+                colour = adjective.get();
+                continue;
+            }
+            if (FactKeys.PIECES_IN_PACKAGE.equals(key) && COUNT_VALUE.matcher(literal).matches()) {
+                count = literal;
+                continue;
+            }
             if (literal.length() < MIN_LITERAL_LENGTH) {
                 return Result.refuse("value of " + key + " is too short to locate: '" + literal + "'");
             }
             literals.put(key, literal);
         }
-        Optional<String> clash = overlapping(literals);
+        Map<String, String> values = new LinkedHashMap<>(literals);
+        if (colour != null) {
+            values.put(FactKeys.COLOR, colour.form("y"));
+        }
+        Optional<String> clash = overlapping(values);
         if (clash.isPresent()) {
             return Result.refuse(clash.get());
         }
@@ -79,18 +103,23 @@ public final class Templatizer {
                 return Result.refuse("description already contains placeholder syntax");
             }
         }
-        Optional<String> ambiguity = ambiguous(literals, data, title, htmlTexts);
+        Variants variants = new Variants(literals, colour, count);
+        Optional<String> ambiguity = ambiguous(literals, data, title, htmlTexts)
+                .or(() -> variants.colour() == null ? Optional.empty()
+                        : unfillableForm(variants.colour(), title, htmlTexts))
+                .or(() -> variants.count() == null ? Optional.empty()
+                        : countWithoutUnit(variants.count(), title, htmlTexts));
         if (ambiguity.isPresent()) {
             return Result.refuse(ambiguity.get());
         }
         Set<String> used = new LinkedHashSet<>();
-        String titleTemplate = replace(title, literals, false, used);
+        String titleTemplate = replace(title, variants, false, used);
         List<DescriptionSection> templated = new ArrayList<>();
         for (DescriptionSection section : sections) {
             List<DescriptionItem> items = new ArrayList<>();
             for (DescriptionItem item : section.items()) {
                 items.add(item instanceof DescriptionItem.Text text
-                        ? new DescriptionItem.Text(replace(text.html(), literals, true, used))
+                        ? new DescriptionItem.Text(replace(text.html(), variants, true, used))
                         : item);
             }
             templated.add(section.withItems(items));
@@ -199,28 +228,133 @@ public final class Templatizer {
     }
 
     /**
-     * Replaces every literal in one pass over the original text, so a placeholder that was just
-     * written is never searched again. In HTML only text nodes are touched.
+     * What a template replaces: literal values, the colour's forms and the pieces count.
+     *
+     * @param literals value per key, replaced where they occur as whole words
+     * @param colour   colour whose adjective forms become form placeholders, or null
+     * @param count    pieces count replaced where a unit follows it, or null
      */
-    private static String replace(String text, Map<String, String> literals, boolean html, Set<String> used) {
-        Map<String, String> keyByForm = new LinkedHashMap<>();
-        literals.forEach((key, value) -> keyByForm.put(html ? Placeholders.escapeHtml(value) : value, key));
-        if (keyByForm.isEmpty()) {
-            return text;
-        }
-        Pattern any = Placeholders.boundedAny(keyByForm.keySet());
-        return html
-                ? Placeholders.mapTextNodes(text, node -> replaceIn(node, any, keyByForm, used))
-                : replaceIn(text, any, keyByForm, used);
+    private record Variants(Map<String, String> literals, @org.jspecify.annotations.Nullable PolishAdjective colour,
+            @org.jspecify.annotations.Nullable String count) {
     }
 
-    private static String replaceIn(String text, Pattern any, Map<String, String> keyByForm, Set<String> used) {
+    /**
+     * Refuses when the colour's stem starts a word that is not a form the template can fill for a
+     * sibling ("czarno-biały", "CZARNY"), or when markup splits one of its forms.
+     */
+    private static Optional<String> unfillableForm(PolishAdjective colour, String title, List<String> htmlTexts) {
+        List<String> parts = new ArrayList<>(List.of(title));
+        for (String html : htmlTexts) {
+            List<String> nodes = Placeholders.textNodes(html);
+            parts.addAll(nodes);
+            long inNodes = nodes.stream().mapToLong(n -> stemWords(n, colour).size()).sum();
+            if (stemWords(Placeholders.withoutTags(html), colour).size() > inNodes) {
+                return Optional.of("'" + colour.form("y") + "' (color) is split by markup");
+            }
+        }
+        for (String part : parts) {
+            for (String word : stemWords(part, colour)) {
+                if (formPlaceholder(word, colour).isEmpty()) {
+                    return Optional.of("'" + colour.form("y") + "' (color) appears as '" + word
+                            + "', a form the template cannot fill for another colour");
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<String> stemWords(String text, PolishAdjective colour) {
+        List<String> out = new ArrayList<>();
+        Matcher m = WORD.matcher(text);
+        while (m.find()) {
+            if (m.group().toLowerCase(Locale.ROOT).startsWith(colour.stem())) {
+                out.add(m.group());
+            }
+        }
+        return out;
+    }
+
+    /** The placeholder for one written form of the colour: lower case, or with a capital first letter. */
+    private static Optional<String> formPlaceholder(String word, PolishAdjective colour) {
+        String lower = word.toLowerCase(Locale.ROOT);
+        boolean capital = !word.equals(lower);
+        if (capital && !word.equals(Character.toUpperCase(lower.charAt(0)) + lower.substring(1))) {
+            return Optional.empty();
+        }
+        return colour.formOf(lower).map(form -> Placeholders.of(FactKeys.COLOR, form, capital));
+    }
+
+    /**
+     * Refuses when the pieces count also appears as a number with no unit after it ("zestaw 2
+     * szkieł"): that number would keep naming this product's count for a sibling. Decimals ("2.5D")
+     * and multipliers in package contents ("1 x Zestaw") are not counts.
+     */
+    private static Optional<String> countWithoutUnit(String count, String title, List<String> htmlTexts) {
+        List<String> parts = new ArrayList<>(List.of(title));
+        htmlTexts.forEach(html -> parts.addAll(Placeholders.textNodes(html)));
+        Pattern number = Pattern.compile("(?<![\\p{L}\\p{N}.,])" + count + "(?![\\p{L}\\p{N}]|[.,]\\p{N})");
+        Pattern unit = Pattern.compile(COUNT_UNIT);
+        for (String part : parts) {
+            Matcher m = number.matcher(part);
+            while (m.find()) {
+                String rest = part.substring(m.end());
+                if (!unit.matcher(rest).lookingAt() && !MULTIPLIER.matcher(rest).lookingAt()) {
+                    return Optional.of("'" + count + "' (piecesInPackage) also appears without a unit"
+                            + " such as 'szt.'");
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Replaces every variant in one pass over the original text, so a placeholder that was just
+     * written is never searched again. In HTML only text nodes are touched.
+     */
+    private static String replace(String text, Variants variants, boolean html, Set<String> used) {
+        Map<String, String> keyByForm = new LinkedHashMap<>();
+        variants.literals().forEach((key, value) ->
+                keyByForm.put(html ? Placeholders.escapeHtml(value) : value, key));
+        List<String> alternatives = new ArrayList<>();
+        if (!keyByForm.isEmpty()) {
+            alternatives.add("(?<lit>" + Placeholders.boundedAny(keyByForm.keySet()).pattern() + ")");
+        }
+        if (variants.count() != null) {
+            alternatives.add("(?<count>(?<![\\p{L}\\p{N}.,])" + variants.count() + "(?=" + COUNT_UNIT + "))");
+        }
+        if (variants.colour() != null) {
+            alternatives.add("(?<word>(?<![\\p{L}\\p{N}])\\p{L}+(?![\\p{L}\\p{N}]))");
+        }
+        if (alternatives.isEmpty()) {
+            return text;
+        }
+        Pattern any = Pattern.compile(String.join("|", alternatives));
+        return html
+                ? Placeholders.mapTextNodes(text, node -> replaceIn(node, any, keyByForm, variants, used))
+                : replaceIn(text, any, keyByForm, variants, used);
+    }
+
+    private static String replaceIn(String text, Pattern any, Map<String, String> keyByForm, Variants variants,
+            Set<String> used) {
         Matcher m = any.matcher(text);
         StringBuilder out = new StringBuilder(text.length());
         while (m.find()) {
-            String key = Objects.requireNonNull(keyByForm.get(m.group()), "matched form has a key");
-            used.add(key);
-            m.appendReplacement(out, Matcher.quoteReplacement(Placeholders.of(key)));
+            String replacement = m.group();
+            if (keyByForm.containsKey(m.group()) && m.start("lit") >= 0) {
+                String key = Objects.requireNonNull(keyByForm.get(m.group()), "matched form has a key");
+                used.add(key);
+                replacement = Placeholders.of(key);
+            } else if (variants.count() != null && m.group().equals(variants.count())) {
+                used.add(FactKeys.PIECES_IN_PACKAGE);
+                replacement = Placeholders.of(FactKeys.PIECES_IN_PACKAGE);
+            } else if (variants.colour() != null) {
+                Optional<String> form = formPlaceholder(m.group(), variants.colour());
+                if (form.isPresent()) {
+                    used.add(FactKeys.COLOR);
+                    replacement = form.get();
+                }
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement(replacement));
         }
         m.appendTail(out);
         return out.toString();

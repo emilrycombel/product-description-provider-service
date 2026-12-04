@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -208,6 +209,19 @@ public class AdminController {
 
     @Operation(
             tags = OpenApiDocumentation.TAG_LLM,
+            summary = "Export the models configuration",
+            description = "Endpoints, models and stage defaults as one JSON file, in the shape the PUT endpoints "
+                    + "take. API keys and extra header values are never exported: endpoints show only whether "
+                    + "a key is set and the header names.")
+    @GetMapping(path = "/llm-config:export", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, @Nullable Object>> exportLlmConfig() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"models-config.json\"")
+                .body(Responses.llmConfiguration(llm.endpoints(), llm.models(), llm.stageDefaults()));
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_LLM,
             summary = "Set a stage default",
             description = "The model must have the capabilities the stage needs.")
     @PutMapping(path = "/llm-defaults/{stage}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -243,6 +257,45 @@ public class AdminController {
     }
 
     // ---- prompts ----
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_PROMPTS,
+            summary = "Export every prompt",
+            description = "A JSON file with every prompt, all its versions (oldest first) and the categories it is "
+                    + "assigned to; `POST /prompts:import` reads it.")
+    @GetMapping(path = "/prompts:export", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<byte[]> exportPrompts() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        prompts.exportTo(out);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"prompts.json\"")
+                .body(out.toByteArray());
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_PROMPTS,
+            summary = "Import prompts (file upload)",
+            description = "Multipart field file: a file from `GET /prompts:export`. Adds missing prompts, versions "
+                    + "whose text a prompt does not have (the file's current text becomes the newest version), "
+                    + "defaults and category assignments. Nothing is deleted, and a file that could only be "
+                    + "imported in part is refused before anything is written.")
+    @PostMapping(path = "/prompts:import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, @Nullable Object> importPromptsFile(@RequestParam("file") MultipartFile file) {
+        try (InputStream in = file.getInputStream()) {
+            return Responses.promptImport(prompts.importFrom(in));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Operation(
+            tags = OpenApiDocumentation.TAG_PROMPTS,
+            summary = "Import prompts (request body)",
+            description = "Same as the file upload, with the file as the request body.")
+    @PostMapping(path = "/prompts:import", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public Map<String, @Nullable Object> importPromptsBody(InputStream body) {
+        return Responses.promptImport(prompts.importFrom(body));
+    }
 
     @Operation(tags = OpenApiDocumentation.TAG_PROMPTS, summary = "List prompts")
     @GetMapping("/prompts")

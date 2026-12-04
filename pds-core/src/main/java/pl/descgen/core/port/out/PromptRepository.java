@@ -1,6 +1,7 @@
 package pl.descgen.core.port.out;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import pl.descgen.core.category.CategoryId;
@@ -38,4 +39,7 @@ public interface PromptRepository {
     void assign(CategoryId categoryId, UUID promptId);
 
     void unassign(CategoryId categoryId);
+
+    /** Every category assignment: category to prompt id. */
+    Map<CategoryId, UUID> assignments();
 }

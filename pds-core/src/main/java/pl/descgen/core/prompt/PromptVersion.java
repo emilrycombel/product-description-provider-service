@@ -19,6 +19,11 @@ public record PromptVersion(UUID id, UUID promptId, String promptName, int versi
     static final int MAX_BODY_CHARS = 100_000;
 
     public PromptVersion {
+        requireValidBody(body);
+    }
+
+    /** The check every stored version passes: 1 to {@value #MAX_BODY_CHARS} characters, not blank. */
+    public static void requireValidBody(String body) {
         if (body.isBlank() || body.length() > MAX_BODY_CHARS) {
             throw new InvalidInputException("prompt body must be 1 to " + MAX_BODY_CHARS + " characters");
         }

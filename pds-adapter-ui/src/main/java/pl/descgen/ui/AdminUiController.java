@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,7 @@ import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.DomainException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.common.InvalidInputException;
+import pl.descgen.core.description.Description;
 import pl.descgen.core.description.DescriptionSummary;
 import pl.descgen.core.description.HtmlRenderer;
 import pl.descgen.core.llm.ApiKey;
@@ -50,6 +52,9 @@ import pl.descgen.core.port.in.TemplateAdministration;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
 import pl.descgen.core.product.StructuredDataSummary;
+import pl.descgen.core.prompt.Prompt;
+import pl.descgen.core.prompt.PromptImportReport;
+import pl.descgen.core.prompt.PromptVersion;
 import pl.descgen.core.template.CollectionTemplate;
 
 /**
@@ -190,9 +195,28 @@ public class AdminUiController {
 
     @GetMapping("/prompts")
     public String prompts(Model model) {
-        model.addAttribute("prompts", prompts.prompts());
+        List<Prompt> list = prompts.prompts();
+        Map<String, List<PromptVersion>> versions = new LinkedHashMap<>();
+        list.forEach(p -> versions.put(p.name(), prompts.versions(p.name()).reversed()));
+        model.addAttribute("prompts", list);
+        model.addAttribute("versions", versions);
         model.addAttribute("stages", LlmStage.values());
         return "admin/prompts";
+    }
+
+    /** Imports a file from the prompt export; a file that could only be imported in part changes nothing. */
+    @PostMapping("/prompts/import")
+    public String importPrompts(@RequestParam("file") MultipartFile file, RedirectAttributes flash) throws IOException {
+        PromptImportReport report;
+        try (InputStream in = file.getInputStream()) {
+            report = prompts.importFrom(in);
+        }
+        String created = report.created().isEmpty() ? "" : "; created " + String.join(", ", report.created());
+        String skipped = report.skippedCategories().isEmpty() ? ""
+                : "; categories not found here: " + String.join(", ", report.skippedCategories());
+        flash.addFlashAttribute(MESSAGE, "Imported: " + report.versionsAdded() + " new version(s), "
+                + report.assignments() + " category assignment(s)" + created + skipped);
+        return "redirect:/admin/prompts";
     }
 
     @PostMapping("/prompts")
@@ -204,10 +228,17 @@ public class AdminUiController {
         return "redirect:/admin/prompts/" + name;
     }
 
+    /** One prompt: its versions, newest first, with the content of the latest or of version {@code v}. */
     @GetMapping("/prompts/{name}")
-    public String prompt(@PathVariable String name, Model model) {
+    public String prompt(@PathVariable String name, @RequestParam(required = false) @Nullable Integer v,
+            Model model) {
+        List<PromptVersion> versions = prompts.versions(name).reversed();
         model.addAttribute("name", name);
-        model.addAttribute("versions", prompts.versions(name).reversed());
+        model.addAttribute("versions", versions);
+        model.addAttribute("selected", v != null ? prompts.version(name, v)
+                : versions.isEmpty() ? null : versions.get(0));
+        model.addAttribute("categories", prompts.export().stream().filter(b -> b.name().equals(name))
+                .flatMap(b -> b.categories().stream()).toList());
         return "admin/prompt";
     }
 
@@ -344,6 +375,7 @@ public class AdminUiController {
             StructuredData described = structured.version(id, view.description().structuredDataVersion());
             model.addAttribute("preview", renderer.render(view.description().sections(),
                     view.description().language(), displayUrls(described, view.galleryUrls())));
+            model.addAttribute("stageModels", stageModels(described, view.description()));
         }
         return "admin/product";
     }
@@ -374,6 +406,17 @@ public class AdminUiController {
                 out.put(image.id(), image.sourceUrls().get(0));
             }
         }
+        return out;
+    }
+
+    /**
+     * Model per stage behind a description, in pipeline order: extraction, image reading and
+     * category choice from the structured data it describes, then writing and polishing.
+     */
+    static Map<LlmStage, String> stageModels(StructuredData described, Description description) {
+        Map<LlmStage, String> out = new EnumMap<>(LlmStage.class);
+        out.putAll(described.models());
+        out.putAll(description.generation().models());
         return out;
     }
 

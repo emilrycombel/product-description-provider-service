@@ -6,6 +6,7 @@ import org.jooq.DSLContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pl.descgen.categories.JsonCategoryDumpReader;
+import pl.descgen.categories.JsonPromptFileFormat;
 import pl.descgen.categories.LocalFileStaging;
 import pl.descgen.core.application.CategoryAdminService;
 import pl.descgen.core.application.CategoryAssigner;
@@ -215,7 +216,7 @@ public class PdsConfiguration {
     @Bean
     PromptAdminService promptAdminService(JooqCatalogRepositories catalog, PromptResolver resolver, IdGenerator ids,
             Clock clock) {
-        return new PromptAdminService(catalog, catalog, resolver, ids, clock);
+        return new PromptAdminService(catalog, catalog, resolver, ids, clock, new JsonPromptFileFormat());
     }
 
     @Bean

@@ -18,12 +18,14 @@ import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobTicket;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmModel;
+import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.port.in.DescriptionView;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
 import pl.descgen.core.product.StructuredDataSummary;
 import pl.descgen.core.prompt.EffectivePrompt;
 import pl.descgen.core.prompt.Prompt;
+import pl.descgen.core.prompt.PromptImportReport;
 import pl.descgen.core.prompt.PromptVersion;
 import pl.descgen.core.template.CollectionTemplate;
 
@@ -264,6 +266,39 @@ final class Responses {
         out.put("path", c.path());
         out.put("leaf", c.leaf());
         out.put("retired", c.retired());
+        return out;
+    }
+
+    /** Endpoints, models and stage defaults in the shape the PUT endpoints take; never keys or header values. */
+    static Map<String, @Nullable Object> llmConfiguration(List<LlmEndpoint> endpoints, List<LlmModel> models,
+            Map<LlmStage, String> defaults) {
+        Map<String, @Nullable Object> out = new LinkedHashMap<>();
+        out.put("endpoints", endpoints.stream().map(e -> withoutLinks(endpoint(e))).toList());
+        out.put("models", models.stream().map(m -> withoutLinks(model(m))).toList());
+        Map<String, String> stageDefaults = new LinkedHashMap<>();
+        for (LlmStage stage : LlmStage.values()) {
+            String model = defaults.get(stage);
+            if (model != null) {
+                stageDefaults.put(stage.name(), model);
+            }
+        }
+        out.put("stageDefaults", stageDefaults);
+        return out;
+    }
+
+    private static Map<String, @Nullable Object> withoutLinks(Map<String, @Nullable Object> resource) {
+        resource.remove("_links");
+        resource.remove("version");
+        return resource;
+    }
+
+    static Map<String, @Nullable Object> promptImport(PromptImportReport report) {
+        Map<String, @Nullable Object> out = new LinkedHashMap<>();
+        out.put("created", report.created());
+        out.put("versionsAdded", report.versionsAdded());
+        out.put("defaults", report.defaults());
+        out.put("assignments", report.assignments());
+        out.put("skippedCategories", report.skippedCategories());
         return out;
     }
 

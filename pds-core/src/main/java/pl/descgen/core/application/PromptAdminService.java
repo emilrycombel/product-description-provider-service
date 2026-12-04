@@ -1,18 +1,33 @@
 package pl.descgen.core.application;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
 import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.InvalidInputException;
+import pl.descgen.core.common.Names;
 import pl.descgen.core.common.NotFoundException;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.port.in.PromptAdministration;
 import pl.descgen.core.port.out.CategoryRepository;
 import pl.descgen.core.port.out.IdGenerator;
+import pl.descgen.core.port.out.PromptFileFormat;
 import pl.descgen.core.port.out.PromptRepository;
 import pl.descgen.core.prompt.EffectivePrompt;
 import pl.descgen.core.prompt.Prompt;
+import pl.descgen.core.prompt.PromptBundle;
+import pl.descgen.core.prompt.PromptImportReport;
 import pl.descgen.core.prompt.PromptVersion;
 
 /** Prompt administration. Versions are append-only; only DESCRIPTION prompts go on categories. */
@@ -23,14 +38,16 @@ public final class PromptAdminService implements PromptAdministration {
     private final PromptResolver resolver;
     private final IdGenerator ids;
     private final Clock clock;
+    private final PromptFileFormat format;
 
     public PromptAdminService(PromptRepository prompts, CategoryRepository categories, PromptResolver resolver,
-            IdGenerator ids, Clock clock) {
+            IdGenerator ids, Clock clock, PromptFileFormat format) {
         this.prompts = prompts;
         this.categories = categories;
         this.resolver = resolver;
         this.ids = ids;
         this.clock = clock;
+        this.format = format;
     }
 
     @Override
@@ -100,6 +117,117 @@ public final class PromptAdminService implements PromptAdministration {
     public EffectivePrompt effective(CategoryId categoryId) {
         requireCategory(categoryId);
         return resolver.resolve(LlmStage.DESCRIPTION, categoryId);
+    }
+
+    @Override
+    public List<PromptBundle> export() {
+        Map<UUID, List<CategoryId>> assigned = new HashMap<>();
+        prompts.assignments().forEach((category, promptId) ->
+                assigned.computeIfAbsent(promptId, k -> new ArrayList<>()).add(category));
+        List<PromptBundle> out = new ArrayList<>();
+        for (Prompt prompt : prompts.list()) {
+            List<PromptBundle.Version> versions = prompts.versions(prompt.id()).stream()
+                    .sorted(Comparator.comparingInt(PromptVersion::version))
+                    .map(v -> new PromptBundle.Version(v.version(), v.body(), v.createdAt()))
+                    .toList();
+            List<CategoryId> categoryIds = assigned.getOrDefault(prompt.id(), List.of()).stream()
+                    .sorted(Comparator.comparing(CategoryId::value)).toList();
+            out.add(new PromptBundle(prompt.name(), prompt.stage(), prompt.isDefault(), versions, categoryIds));
+        }
+        out.sort(Comparator.comparing(PromptBundle::name));
+        return out;
+    }
+
+    @Override
+    public void exportTo(OutputStream out) {
+        format.write(export(), out);
+    }
+
+    @Override
+    public PromptImportReport importFrom(InputStream in) {
+        return importPrompts(format.read(in));
+    }
+
+    @Override
+    public PromptImportReport importPrompts(List<PromptBundle> bundles) {
+        check(bundles);
+        List<String> created = new ArrayList<>();
+        List<String> defaults = new ArrayList<>();
+        Set<String> skipped = new TreeSet<>();
+        int added = 0;
+        int assignments = 0;
+        for (PromptBundle bundle : bundles) {
+            List<String> bodies = bundle.versions().stream().map(PromptBundle.Version::body).toList();
+            Optional<Prompt> existing = prompts.findByName(bundle.name());
+            List<String> have = new ArrayList<>();
+            if (existing.isEmpty()) {
+                create(bundle.name(), bundle.stage(), false, bodies.get(0));
+                created.add(bundle.name());
+                have.add(bodies.get(0));
+                added++;
+            } else {
+                prompts.versions(existing.get().id()).stream()
+                        .sorted(Comparator.comparingInt(PromptVersion::version))
+                        .forEach(v -> have.add(v.body()));
+            }
+            for (String body : bodies) {
+                if (!have.contains(body)) {
+                    addVersion(bundle.name(), body);
+                    have.add(body);
+                    added++;
+                }
+            }
+            String current = bodies.get(bodies.size() - 1);
+            if (!have.get(have.size() - 1).equals(current)) {
+                // the file's current text was an older version here: make it the newest again
+                addVersion(bundle.name(), current);
+                added++;
+            }
+            if (bundle.isDefault() && !existing.map(Prompt::isDefault).orElse(false)) {
+                makeDefault(bundle.name());
+                defaults.add(bundle.name());
+            }
+            for (CategoryId category : bundle.categories()) {
+                if (categories.find(category).isEmpty()) {
+                    skipped.add(category.value());
+                } else {
+                    assign(category, bundle.name());
+                    assignments++;
+                }
+            }
+        }
+        return new PromptImportReport(created, added, defaults, assignments, List.copyOf(skipped));
+    }
+
+    /** Refuses a file that could only be imported in part. */
+    private void check(List<PromptBundle> bundles) {
+        Set<String> names = new HashSet<>();
+        if (bundles.isEmpty()) {
+            throw new InvalidInputException("the file has no prompts");
+        }
+        Set<LlmStage> defaultStages = new HashSet<>();
+        for (PromptBundle bundle : bundles) {
+            if (!names.add(bundle.name())) {
+                throw new InvalidInputException("prompt '" + bundle.name() + "' appears twice in the file");
+            }
+            if (bundle.versions().isEmpty()) {
+                throw new InvalidInputException("prompt '" + bundle.name() + "' has no versions");
+            }
+            if (bundle.isDefault() && !defaultStages.add(bundle.stage())) {
+                throw new InvalidInputException("the file has two defaults for " + bundle.stage());
+            }
+            prompts.findByName(bundle.name()).filter(p -> p.stage() != bundle.stage()).ifPresent(p -> {
+                throw new ConflictException("PROMPT_STAGE_MISMATCH", "prompt '" + bundle.name() + "' is "
+                        + p.stage() + " here but " + bundle.stage() + " in the file", bundle.name());
+            });
+            if (bundle.stage() != LlmStage.DESCRIPTION && !bundle.categories().isEmpty()) {
+                throw new InvalidInputException("WRONG_STAGE", "prompt '" + bundle.name()
+                        + "' is assigned to categories but only DESCRIPTION prompts can be");
+            }
+            // the same checks a stored prompt and version get, before anything is written
+            Names.requireValid("prompt", bundle.name());
+            bundle.versions().forEach(v -> PromptVersion.requireValidBody(v.body()));
+        }
     }
 
     private Prompt prompt(String name) {

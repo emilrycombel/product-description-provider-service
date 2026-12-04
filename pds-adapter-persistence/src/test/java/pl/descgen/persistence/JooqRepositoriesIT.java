@@ -191,6 +191,7 @@ class JooqRepositoriesIT {
         catalog.saveVersion(new PromptVersion(UUID.randomUUID(), second.id(), "phones", 1, "v1", now));
         catalog.saveVersion(new PromptVersion(UUID.randomUUID(), second.id(), "phones", 2, "v2", now));
         catalog.assign(CategoryId.of("2"), second.id());
+        assertThat(catalog.assignments()).containsExactly(Map.entry(CategoryId.of("2"), second.id()));
 
         assertThat(catalog.findDefault(LlmStage.DESCRIPTION)).contains(first);
         assertThat(catalog.latestVersion(second.id()).orElseThrow().body()).isEqualTo("v2");
@@ -200,6 +201,7 @@ class JooqRepositoriesIT {
         catalog.save(new Prompt(second.id(), "phones", LlmStage.DESCRIPTION, true));
         assertThat(catalog.findDefault(LlmStage.DESCRIPTION).orElseThrow().name()).isEqualTo("phones");
         catalog.unassign(CategoryId.of("2"));
+        assertThat(catalog.assignments()).isEmpty();
         assertThat(catalog.findAssigned(CategoryId.of("2"))).isEmpty();
         assertThat(catalog.list()).hasSize(2);
         assertThat(catalog.findByName("nope")).isEmpty();

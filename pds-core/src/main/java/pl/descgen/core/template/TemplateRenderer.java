@@ -14,12 +14,15 @@ import pl.descgen.core.product.FactKeys;
 import pl.descgen.core.product.StructuredData;
 
 /**
- * Fills a template from a sibling's facts. Values Polish inflects (colour, material) are flagged
- * so the polish stage can fix grammar in exactly those sections.
+ * Fills a template from a sibling's facts. A colour placeholder with a form ({@code {{color:ym}}})
+ * gets that form of the sibling's colour, so its grammar is right as written. Plain colour and
+ * material placeholders are flagged so the polish stage can fix grammar in exactly those sections.
  */
 public final class TemplateRenderer {
 
     static final Set<String> INFLECTED_KEYS = Set.of(FactKeys.COLOR, FactKeys.MATERIAL);
+    /** Group of {@link Placeholders#ANY} holding the adjective form, null for a plain placeholder. */
+    private static final int FORM = 3;
 
     /**
      * A rendered template, or why it could not be rendered.
@@ -27,7 +30,8 @@ public final class TemplateRenderer {
      * @param title             filled title
      * @param sections          filled sections
      * @param needsPolish       section keys containing inflected values
-     * @param missingKey        placeholder key the product has no value for, or null
+     * @param missingKey        placeholder key the product has no value for, or whose value cannot fill
+     *                          a form the template needs; null when complete
      */
     public record Rendered(String title, List<DescriptionSection> sections, Set<String> needsPolish,
             @Nullable String missingKey) {
@@ -46,6 +50,18 @@ public final class TemplateRenderer {
         for (String key : template.placeholderKeys()) {
             if (data.fact(key).isEmpty()) {
                 return new Rendered("", List.of(), Set.of(), key);
+            }
+        }
+        List<String> texts = new ArrayList<>(List.of(template.titleTemplate()));
+        template.sections().forEach(s -> s.texts().forEach(t -> texts.add(t.html())));
+        for (String text : texts) {
+            Matcher m = Placeholders.ANY.matcher(text);
+            while (m.find()) {
+                // a sibling whose colour is not a Polish adjective ("khaki") cannot fill "czarnym"
+                if (m.group(FORM) != null && data.fact(m.group(1)).map(Fact::firstValue)
+                        .flatMap(PolishAdjective::of).isEmpty()) {
+                    return new Rendered("", List.of(), Set.of(), m.group(1));
+                }
             }
         }
         String title = fill(template.titleTemplate(), data, false);
@@ -68,8 +84,15 @@ public final class TemplateRenderer {
         return new Rendered(title, sections, needsPolish, null);
     }
 
+    /** Whether the text has a plain colour or material placeholder, whose grammar polish may fix. */
     private static boolean containsInflected(String text) {
-        return INFLECTED_KEYS.stream().anyMatch(k -> text.contains(Placeholders.of(k)));
+        Matcher m = Placeholders.ANY.matcher(text);
+        while (m.find()) {
+            if (m.group(FORM) == null && INFLECTED_KEYS.contains(m.group(1))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String fill(String text, StructuredData data, boolean html) {
@@ -78,8 +101,14 @@ public final class TemplateRenderer {
         while (m.find()) {
             String key = m.group(1);
             Optional<Fact> fact = data.fact(key);
+            String form = m.group(FORM);
             String value = fact.map(f -> FactKeys.isMultiValued(key) ? String.join(", ", f.values()) : f.firstValue())
                     .orElse(m.group());
+            if (form != null && fact.isPresent()) {
+                Optional<PolishAdjective> adjective = PolishAdjective.of(value);
+                String word = adjective.isPresent() ? adjective.get().form(form) : value;
+                value = "^".equals(m.group(2)) ? Character.toUpperCase(word.charAt(0)) + word.substring(1) : word;
+            }
             m.appendReplacement(out, Matcher.quoteReplacement(html ? Placeholders.escapeHtml(value) : value));
         }
         m.appendTail(out);

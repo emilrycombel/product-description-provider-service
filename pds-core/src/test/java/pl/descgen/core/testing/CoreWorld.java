@@ -69,6 +69,7 @@ public final class CoreWorld {
     public final InMemoryRepositories.StageDefaults defaults = new InMemoryRepositories.StageDefaults();
     public final InMemoryJobQueue queue = new InMemoryJobQueue();
     public final FakeLlmGateway llm = new FakeLlmGateway();
+    public final FakePromptFiles promptFiles = new FakePromptFiles();
     public final FakeMedia.Fetcher fetcher = new FakeMedia.Fetcher();
     public final FakeMedia.Fingerprinter fingerprinter = new FakeMedia.Fingerprinter();
     public final FakeMedia.Staging staging = new FakeMedia.Staging();
@@ -109,7 +110,7 @@ public final class CoreWorld {
         structuredService = new StructuredDataService(structured, galleries, assigner, submitter, ids, clock);
         descriptionService = new DescriptionService(descriptions, structured, galleries, submitter);
         llmAdmin = new LlmAdminService(endpoints, models, defaults, llm);
-        promptAdmin = new PromptAdminService(prompts, categories, promptResolver, ids, clock);
+        promptAdmin = new PromptAdminService(prompts, categories, promptResolver, ids, clock, promptFiles);
         categoryAdmin = new CategoryAdminService(categories, staging, submitter, variantKeyResolver, clock);
         templateAdmin = new TemplateAdminService(templates);
         jobQueries = new JobQueryService(queue);
