@@ -112,8 +112,8 @@ class JsonLlmConfigurationFormatTest {
     }
 
     @Test
-    void reportsAnUnreadableStream() {
-        InputStream broken = new InputStream() {
+    void reportsAnUnreadableStream() throws IOException {
+        try (InputStream broken = new InputStream() {
             @Override
             public int read() throws IOException {
                 throw new IOException("disk gone");
@@ -123,9 +123,10 @@ class JsonLlmConfigurationFormatTest {
             public int read(byte[] b, int off, int len) throws IOException {
                 throw new IOException("disk gone");
             }
-        };
-        assertThatThrownBy(() -> format.read(broken)).isInstanceOfSatisfying(InvalidInputException.class,
-                e -> assertThat(e.getMessage()).contains("disk gone"));
+        }) {
+            assertThatThrownBy(() -> format.read(broken)).isInstanceOfSatisfying(InvalidInputException.class,
+                    e -> assertThat(e.getMessage()).contains("disk gone"));
+        }
     }
 
     @Test
