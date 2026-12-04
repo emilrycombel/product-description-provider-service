@@ -80,7 +80,7 @@ class ColourFormsAndCountsTest {
         StructuredData black = data("A", "czarny", "2");
 
         assertThat(templatizer.templatise("Etui", html("<p>Wzór czarno-biały.</p>"), black, VariantKeys.DEFAULTS)
-                .refusal()).contains("appears as 'czarno'");
+                .refusal()).contains("appears as 'czarno-biały'");
         assertThat(templatizer.templatise("ETUI CZARNE", html("<p>x</p>"), black, VariantKeys.DEFAULTS)
                 .refusal()).contains("appears as 'CZARNE'");
         assertThat(templatizer.templatise("Etui", html("<p>czar<b>nym</b> kolorze</p>"), black, VariantKeys.DEFAULTS)
@@ -104,7 +104,8 @@ class ColourFormsAndCountsTest {
         Templatizer.Result result = templatizer.templatise("Etui Midnight 2 szt.", html("<p>Kolor Midnight.</p>"),
                 plain, VariantKeys.DEFAULTS);
 
-        assertThat(result.titleTemplate()).isEqualTo("Etui {{color}} {{piecesInPackage}}");
+        // the count stored with its unit is still located by its number
+        assertThat(result.titleTemplate()).isEqualTo("Etui {{color}} {{piecesInPackage}} szt.");
         assertThat(new TemplateRenderer().render(template(result), plain).needsPolish()).containsExactly("intro");
     }
 

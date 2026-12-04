@@ -129,7 +129,7 @@ class PromptTransferTest {
         assertThatThrownBy(() -> world.promptAdmin.importPrompts(List.of(fine,
                 bundle("empty", LlmStage.DESCRIPTION, false, List.of(), List.of()))))
                 .hasMessageContaining("no versions");
-        assertThatThrownBy(() -> world.promptAdmin.importPrompts(List.of(
+        assertThatThrownBy(() -> new CoreWorld().promptAdmin.importPrompts(List.of(
                 bundle("d1", LlmStage.POLISH, true, List.of("a"), List.of()),
                 bundle("d2", LlmStage.POLISH, true, List.of("b"), List.of()))))
                 .hasMessageContaining("two defaults for POLISH");
