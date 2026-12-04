@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -125,14 +127,24 @@ public class AdminUiController {
         return "admin/llm";
     }
 
+    /**
+     * The endpoint form apart from name and provider. Fields left out are null; an empty key keeps the
+     * stored key, and so does a header name without a value.
+     *
+     * @param baseUrl        base URL, or empty for the provider's default
+     * @param apiKey         new key, or empty to keep the stored one
+     * @param timeoutSeconds per-call timeout, 120 when left out
+     * @param maxConcurrency parallel calls, 1 when left out
+     * @param extraHeaders   {@code Name: value} lines, or null (a form without the field) to keep the headers
+     */
+    public record EndpointSettings(@Nullable String baseUrl, @Nullable String apiKey, @Nullable Integer timeoutSeconds,
+            @Nullable Integer maxConcurrency, @Nullable String extraHeaders) {
+    }
+
     @PostMapping("/llm/endpoints")
     public String saveEndpoint(@RequestParam String name, @RequestParam LlmProvider provider,
-            @RequestParam(required = false) @Nullable String baseUrl,
-            @RequestParam(required = false) @Nullable String apiKey,
-            @RequestParam(defaultValue = "120") int timeoutSeconds,
-            @RequestParam(defaultValue = "1") int maxConcurrency,
-            @RequestParam(required = false) @Nullable String extraHeaders,
-            RedirectAttributes flash) {
+            @ModelAttribute EndpointSettings form, RedirectAttributes flash) {
+        String baseUrl = form.baseUrl();
         String url = baseUrl == null || baseUrl.isBlank() ? provider.defaultBaseUrl().orElse("") : baseUrl.strip();
         URI uri;
         try {
@@ -142,12 +154,15 @@ public class AdminUiController {
         }
         Optional<LlmEndpoint> stored = llm.endpoints().stream().filter(e -> e.name().equals(name)).findFirst();
         // a blank key field keeps the stored key, as in the REST API
+        String apiKey = form.apiKey();
         ApiKey key = apiKey == null || apiKey.isBlank() ? stored.map(LlmEndpoint::apiKey).orElse(null)
                 : new ApiKey(apiKey);
         Map<String, String> storedHeaders = stored.map(LlmEndpoint::extraHeaders).orElse(Map.of());
+        String headerLines = form.extraHeaders();
         llm.saveEndpoint(new LlmEndpoint(name, provider, uri, key,
-                extraHeaders == null ? storedHeaders : headers(extraHeaders, storedHeaders),
-                Duration.ofSeconds(timeoutSeconds), maxConcurrency, 0));
+                headerLines == null ? storedHeaders : headers(headerLines, storedHeaders),
+                Duration.ofSeconds(Objects.requireNonNullElse(form.timeoutSeconds(), 120)),
+                Objects.requireNonNullElse(form.maxConcurrency(), 1), 0));
         flash.addFlashAttribute(MESSAGE, "Endpoint " + name + " saved");
         return "redirect:/admin/llm";
     }
