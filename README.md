@@ -289,6 +289,21 @@ stage, a prompt whose stage differs here) is refused before anything changes.
   Each stage has a default model. Every request can override it through `models`, for example
   `{"VISION": "qwen-vl"}`, or the `?model=` shorthand when generating a description.
 
+The models configuration travels as one JSON file (`GET /llm-config:export`,
+`POST /llm-config:import`, or the download link and import form on the Models page): every
+endpoint, model and stage default. Exports never carry secrets: an endpoint says only whether it
+has an API key (`hasApiKey`) and which headers it sends (`extraHeaderNames`). To bring secrets
+along, add them to the file by hand: `"apiKey": "sk-…"` and `"extraHeaders": {"OpenAI-Project": "…"}`
+on the endpoint. An `OPENAI` endpoint needs its key in the file. Keys and headers left out are
+listed under `secretsToEnter`, and you enter them by saving the endpoint again.
+
+An import only adds: endpoints and models whose names are not here yet, and defaults for stages
+without one. What is already here is kept as it is and listed under `kept`, including a row someone
+else saves while the import runs: each row is inserted only if it is still absent, in one atomic
+step. Every entry of the file is checked, kept ones included, and a model on an unknown endpoint, a
+default naming an unknown model or one without the stage's capabilities, a missing required key or
+an unsupported `formatVersion` refuses the whole file before anything changes.
+
 ### Jobs
 
 Extraction, description generation and category import are **asynchronous**:
@@ -475,6 +490,7 @@ All paths start with `/api/v1`. JSON responses carry HAL `_links`. See
 | `GET` | `/llm-defaults` | Default model per stage |
 | `PUT` | `/llm-defaults` | Set or clear several stage defaults at once (`{"STAGE": "model" or null}`) |
 | `GET` | `/llm-config:export` | Endpoints, models and stage defaults as one file, without API keys |
+| `POST` | `/llm-config:import` | Import such a file (multipart `file` or JSON body); only adds, never replaces |
 | `PUT` / `DELETE` | `/llm-defaults/{stage}` | Set or clear a stage default |
 
 ### Prompts, categories and templates
@@ -609,7 +625,8 @@ URL:
 
 - **Models**: endpoints (with their timeout and parallel requests), models (with *Test*), the
   server's model list, and every stage default in one form with one *Save*. *Download the models
-  configuration* saves endpoints, models and defaults as one file, without API keys.
+  configuration* saves endpoints, models and defaults as one file, without API keys, and the
+  import form reads such a file back, adding only what is missing.
 - **Prompts**: create, version and make default; each prompt lists its versions, shows any of
   them and can make an old text the newest version again. Download all prompts as one file and
   import such a file.

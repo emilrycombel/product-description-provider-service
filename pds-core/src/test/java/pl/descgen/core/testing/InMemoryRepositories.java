@@ -420,6 +420,8 @@ public final class InMemoryRepositories {
     /** Endpoints. */
     public static final class Endpoints implements LlmEndpointRepository {
         public final Map<String, LlmEndpoint> byName = new LinkedHashMap<>();
+        /** Runs just before {@link #insertIfAbsent}, to simulate a concurrent write. */
+        public Runnable beforeInsert = () -> { };
 
         @Override
         public Optional<LlmEndpoint> find(String name) {
@@ -434,6 +436,12 @@ public final class InMemoryRepositories {
         @Override
         public void save(LlmEndpoint endpoint) {
             byName.put(endpoint.name(), endpoint);
+        }
+
+        @Override
+        public boolean insertIfAbsent(LlmEndpoint endpoint) {
+            beforeInsert.run();
+            return byName.putIfAbsent(endpoint.name(), endpoint) == null;
         }
 
         @Override
@@ -467,6 +475,11 @@ public final class InMemoryRepositories {
         }
 
         @Override
+        public boolean insertIfAbsent(LlmModel model) {
+            return byName.putIfAbsent(model.name(), model) == null;
+        }
+
+        @Override
         public void delete(String name) {
             byName.remove(name);
         }
@@ -489,6 +502,11 @@ public final class InMemoryRepositories {
         @Override
         public void set(LlmStage stage, String modelName) {
             byStage.put(stage, modelName);
+        }
+
+        @Override
+        public boolean setIfAbsent(LlmStage stage, String modelName) {
+            return byStage.putIfAbsent(stage, modelName) == null;
         }
 
         @Override

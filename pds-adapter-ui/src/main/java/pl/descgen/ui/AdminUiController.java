@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -38,6 +40,7 @@ import pl.descgen.core.llm.ApiKey;
 import pl.descgen.core.llm.Capability;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.LlmModel;
+import pl.descgen.core.llm.LlmImportReport;
 import pl.descgen.core.llm.LlmProvider;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ModelParameters;
@@ -101,24 +104,47 @@ public class AdminUiController {
 
     // ---- LLM ----
 
+    /** The Models page; {@code endpoint} or {@code model} opens that one in its form for editing. */
     @GetMapping("/llm")
-    public String llm(Model model) {
-        model.addAttribute("endpoints", llm.endpoints());
-        model.addAttribute("models", llm.models());
-        model.addAttribute("defaults", llm.stageDefaults());
-        model.addAttribute("providers", LlmProvider.values());
-        model.addAttribute("stages", LlmStage.values());
-        model.addAttribute("capabilities", Capability.values());
+    public String llm(@RequestParam(required = false) @Nullable String endpoint,
+            @RequestParam(required = false) @Nullable String model, Model page) {
+        page.addAttribute("endpoints", llm.endpoints());
+        page.addAttribute("models", llm.models());
+        page.addAttribute("defaults", llm.stageDefaults());
+        page.addAttribute("providers", LlmProvider.values());
+        page.addAttribute("stages", LlmStage.values());
+        page.addAttribute("capabilities", Capability.values());
+        if (endpoint != null) {
+            LlmEndpoint edited = llm.endpoint(endpoint);
+            page.addAttribute("editEndpoint", edited);
+            // names only: header values may be secrets, and a name without a value keeps the stored one
+            page.addAttribute("editHeaders", edited.extraHeaders().keySet().stream().sorted()
+                    .map(name -> name + ":").collect(java.util.stream.Collectors.joining("\n")));
+        }
+        if (model != null) {
+            page.addAttribute("editModel", llm.model(model));
+        }
         return "admin/llm";
+    }
+
+    /**
+     * The endpoint form apart from name and provider. Fields left out are null; an empty key keeps the
+     * stored key, and so does a header name without a value.
+     *
+     * @param baseUrl        base URL, or empty for the provider's default
+     * @param apiKey         new key, or empty to keep the stored one
+     * @param timeoutSeconds per-call timeout, 120 when left out
+     * @param maxConcurrency parallel calls, 1 when left out
+     * @param extraHeaders   {@code Name: value} lines, or null (a form without the field) to keep the headers
+     */
+    public record EndpointSettings(@Nullable String baseUrl, @Nullable String apiKey, @Nullable Integer timeoutSeconds,
+            @Nullable Integer maxConcurrency, @Nullable String extraHeaders) {
     }
 
     @PostMapping("/llm/endpoints")
     public String saveEndpoint(@RequestParam String name, @RequestParam LlmProvider provider,
-            @RequestParam(required = false) @Nullable String baseUrl,
-            @RequestParam(required = false) @Nullable String apiKey,
-            @RequestParam(defaultValue = "120") int timeoutSeconds,
-                    @RequestParam(defaultValue = "1") int maxConcurrency,
-            RedirectAttributes flash) {
+            @ModelAttribute EndpointSettings form, RedirectAttributes flash) {
+        String baseUrl = form.baseUrl();
         String url = baseUrl == null || baseUrl.isBlank() ? provider.defaultBaseUrl().orElse("") : baseUrl.strip();
         URI uri;
         try {
@@ -126,14 +152,39 @@ public class AdminUiController {
         } catch (IllegalArgumentException e) {
             throw new InvalidInputException("INVALID_INPUT", "base URL is not a valid URL: " + url, e);
         }
+        Optional<LlmEndpoint> stored = llm.endpoints().stream().filter(e -> e.name().equals(name)).findFirst();
         // a blank key field keeps the stored key, as in the REST API
-        ApiKey stored = llm.endpoints().stream().filter(e -> e.name().equals(name)).findFirst()
-                .map(LlmEndpoint::apiKey).orElse(null);
-        llm.saveEndpoint(new LlmEndpoint(name, provider, uri,
-                apiKey == null || apiKey.isBlank() ? stored : new ApiKey(apiKey), Map.of(),
-                Duration.ofSeconds(timeoutSeconds), maxConcurrency, 0));
+        String apiKey = form.apiKey();
+        ApiKey key = apiKey == null || apiKey.isBlank() ? stored.map(LlmEndpoint::apiKey).orElse(null)
+                : new ApiKey(apiKey);
+        Map<String, String> storedHeaders = stored.map(LlmEndpoint::extraHeaders).orElse(Map.of());
+        String headerLines = form.extraHeaders();
+        llm.saveEndpoint(new LlmEndpoint(name, provider, uri, key,
+                headerLines == null ? storedHeaders : headers(headerLines, storedHeaders),
+                Duration.ofSeconds(Objects.requireNonNullElse(form.timeoutSeconds(), 120)),
+                Objects.requireNonNullElse(form.maxConcurrency(), 1), 0));
         flash.addFlashAttribute(MESSAGE, "Endpoint " + name + " saved");
         return "redirect:/admin/llm";
+    }
+
+    /**
+     * Extra headers from the form, one {@code Name: value} per line. A name without a value keeps the
+     * value stored for it, so an edit need not repeat secrets; a header left out is no longer sent.
+     */
+    static Map<String, String> headers(String lines, Map<String, String> stored) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String line : lines.lines().map(String::strip).filter(l -> !l.isEmpty()).toList()) {
+            int colon = line.indexOf(':');
+            String name = (colon < 0 ? line : line.substring(0, colon)).strip();
+            String value = colon < 0 ? "" : line.substring(colon + 1).strip();
+            String resolved = value.isEmpty() ? stored.get(name) : value;
+            if (name.isEmpty() || resolved == null) {
+                throw new InvalidInputException("INVALID_INPUT",
+                        "write each extra header as Name: value (a new header needs a value): " + line);
+            }
+            out.put(name, resolved);
+        }
+        return out;
     }
 
     @PostMapping("/llm/endpoints/{name}/delete")
@@ -154,10 +205,12 @@ public class AdminUiController {
     public String saveModel(@RequestParam String name, @RequestParam String endpoint,
             @RequestParam String remoteModelId, @RequestParam(required = false) @Nullable Double temperature,
             @RequestParam(required = false) @Nullable Integer maxOutputTokens,
+            @RequestParam(defaultValue = "1") int maxRetries,
             @RequestParam(required = false) @Nullable Capability[] capabilities, RedirectAttributes flash) {
         Set<Capability> caps = capabilities == null ? EnumSet.noneOf(Capability.class)
                 : EnumSet.copyOf(Arrays.asList(capabilities));
-        llm.saveModel(new LlmModel(name, endpoint, remoteModelId, new ModelParameters(temperature, maxOutputTokens, 1),
+        llm.saveModel(new LlmModel(name, endpoint, remoteModelId,
+                new ModelParameters(temperature, maxOutputTokens, maxRetries),
                 caps, 0));
         flash.addFlashAttribute(MESSAGE, "Model " + name + " saved");
         return "redirect:/admin/llm";
@@ -189,6 +242,28 @@ public class AdminUiController {
         llm.setStageDefaults(changes);
         flash.addFlashAttribute(MESSAGE, "Stage defaults saved");
         return "redirect:/admin/llm";
+    }
+
+    /** Imports a models configuration file; a file that could only be imported in part changes nothing. */
+    @PostMapping("/llm/import")
+    public String importLlmConfig(@RequestParam("file") MultipartFile file, RedirectAttributes flash)
+            throws IOException {
+        LlmImportReport report;
+        try (InputStream in = file.getInputStream()) {
+            report = llm.importFrom(in);
+        }
+        flash.addFlashAttribute(MESSAGE, importSummary(report));
+        return "redirect:/admin/llm";
+    }
+
+    static String importSummary(LlmImportReport report) {
+        String kept = report.kept().isEmpty() ? ""
+                : "; already here, kept as they are: " + String.join(", ", report.kept());
+        String secrets = report.secretsToEnter().isEmpty() ? ""
+                : "; not in the file, enter them by editing the endpoint: "
+                        + String.join(", ", report.secretsToEnter());
+        return "Imported: " + report.endpointsCreated().size() + " endpoint(s), " + report.modelsCreated().size()
+                + " model(s), " + report.defaultsSet().size() + " stage default(s)" + kept + secrets;
     }
 
     // ---- prompts ----

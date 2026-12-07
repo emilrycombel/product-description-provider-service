@@ -208,19 +208,6 @@ public class AdminController {
 
     @Operation(
             tags = OpenApiDocumentation.TAG_LLM,
-            summary = "Export the models configuration",
-            description = "Endpoints, models and stage defaults as one JSON file, in the shape the PUT endpoints "
-                    + "take. API keys and extra header values are never exported: endpoints show only whether "
-                    + "a key is set and the header names.")
-    @GetMapping(path = "/llm-config:export", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Map<String, @Nullable Object>> exportLlmConfig() {
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"models-config.json\"")
-                .body(Responses.llmConfiguration(llm.endpoints(), llm.models(), llm.stageDefaults()));
-    }
-
-    @Operation(
-            tags = OpenApiDocumentation.TAG_LLM,
             summary = "Set a stage default",
             description = "The model must have the capabilities the stage needs.")
     @PutMapping(path = "/llm-defaults/{stage}", consumes = MediaType.APPLICATION_JSON_VALUE)

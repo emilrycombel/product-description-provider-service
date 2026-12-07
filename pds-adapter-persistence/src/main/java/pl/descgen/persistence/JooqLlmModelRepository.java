@@ -1,11 +1,14 @@
 package pl.descgen.persistence;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.Record;
 import pl.descgen.core.llm.Capability;
 import pl.descgen.core.llm.LlmModel;
@@ -40,21 +43,32 @@ public final class JooqLlmModelRepository implements LlmModelRepository {
 
     @Override
     public void save(LlmModel m) {
-        String[] capabilities = m.capabilities().stream().map(Enum::name).sorted().toArray(String[]::new);
+        Map<Field<?>, Object> values = values(m);
         dsl.insertInto(Db.Model.T)
                 .set(Db.Model.NAME, m.name())
-                .set(Db.Model.ENDPOINT_NAME, m.endpointName())
-                .set(Db.Model.REMOTE_MODEL_ID, m.remoteModelId())
-                .set(Db.Model.PARAMS, json.write(m.parameters()))
-                .set(Db.Model.CAPABILITIES, capabilities)
-                .set(Db.Model.VERSION, m.version())
+                .set(values)
                 .onConflict(Db.Model.NAME).doUpdate()
-                .set(Db.Model.ENDPOINT_NAME, m.endpointName())
-                .set(Db.Model.REMOTE_MODEL_ID, m.remoteModelId())
-                .set(Db.Model.PARAMS, json.write(m.parameters()))
-                .set(Db.Model.CAPABILITIES, capabilities)
-                .set(Db.Model.VERSION, m.version())
+                .set(values)
                 .execute();
+    }
+
+    @Override
+    public boolean insertIfAbsent(LlmModel m) {
+        return dsl.insertInto(Db.Model.T)
+                .set(Db.Model.NAME, m.name())
+                .set(values(m))
+                .onConflict(Db.Model.NAME).doNothing()
+                .execute() == 1;
+    }
+
+    private Map<Field<?>, Object> values(LlmModel m) {
+        Map<Field<?>, Object> values = new LinkedHashMap<>();
+        values.put(Db.Model.ENDPOINT_NAME, m.endpointName());
+        values.put(Db.Model.REMOTE_MODEL_ID, m.remoteModelId());
+        values.put(Db.Model.PARAMS, json.write(m.parameters()));
+        values.put(Db.Model.CAPABILITIES, m.capabilities().stream().map(Enum::name).sorted().toArray(String[]::new));
+        values.put(Db.Model.VERSION, m.version());
+        return values;
     }
 
     @Override

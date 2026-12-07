@@ -6,6 +6,7 @@ import org.jooq.DSLContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pl.descgen.categories.JsonCategoryDumpReader;
+import pl.descgen.categories.JsonLlmConfigurationFormat;
 import pl.descgen.categories.JsonPromptFileFormat;
 import pl.descgen.categories.LocalFileStaging;
 import pl.descgen.core.application.CategoryAdminService;
@@ -210,7 +211,8 @@ public class PdsConfiguration {
     @Bean
     LlmAdminService llmAdminService(JooqLlmEndpointRepository endpoints, JooqLlmModelRepository models,
             JooqStageDefaultRepository defaults, LlmGateway llm, PdsProperties properties) {
-        return new LlmAdminService(endpoints, models, defaults, llm, properties.llm().allowApiKeysOverHttp());
+        return new LlmAdminService(endpoints, models, defaults, llm, new JsonLlmConfigurationFormat(),
+                properties.llm().allowApiKeysOverHttp());
     }
 
     @Bean

@@ -13,5 +13,12 @@ public interface LlmEndpointRepository {
 
     void save(LlmEndpoint endpoint);
 
+    /**
+     * Stores the endpoint unless one with its name exists, checking and inserting in one atomic step.
+     *
+     * @return true when stored, false when an endpoint with that name was already there (left unchanged)
+     */
+    boolean insertIfAbsent(LlmEndpoint endpoint);
+
     void delete(String name);
 }
