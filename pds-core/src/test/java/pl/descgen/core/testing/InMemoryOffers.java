@@ -8,10 +8,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.extraction.ImageBlob;
+import pl.descgen.core.job.Job;
 import pl.descgen.core.offer.OfferAudit;
 import pl.descgen.core.offer.OfferOptimization;
 import pl.descgen.core.offer.OfferStepResult;
@@ -23,16 +25,19 @@ public final class InMemoryOffers implements OfferRepository {
 
     public final Map<String, OfferVersion> byKey = new LinkedHashMap<>();
     public final Map<String, ImageBlob> images = new HashMap<>();
+    /** Whether a job still holds its claim; the world points it at its job queue. */
+    public Predicate<Job> claims = claim -> true;
 
     private static String key(ExternalId offerId, int version) {
         return offerId.value() + "#" + version;
     }
 
     @Override
-    public void insert(OfferVersion version) {
+    public void insert(OfferVersion version, Map<String, ImageBlob> inlineImages) {
         if (byKey.putIfAbsent(key(version.offerId(), version.version()), version) != null) {
             throw new ConflictException("VERSION_CLASH", "taken", version.offerId().value());
         }
+        inlineImages.forEach(images::putIfAbsent);
     }
 
     @Override
@@ -73,15 +78,20 @@ public final class InMemoryOffers implements OfferRepository {
     }
 
     @Override
-    public void attachOptimizationJob(ExternalId offerId, int version, UUID jobId) {
+    public boolean attachOptimizationJob(ExternalId offerId, int version, UUID jobId, Job claim) {
+        OfferVersion current = byKey.get(key(offerId, version));
+        if (current == null || current.optimizationJobId() != null || !claims.test(claim)) {
+            return false;
+        }
         update(offerId, version, v -> new OfferVersion(v.id(), v.offerId(), v.version(), v.contentHash(), v.content(),
                 v.models(), v.forced(), v.createdAt(), v.auditJobId(), jobId, v.audit(), v.optimization()));
+        return true;
     }
 
     @Override
-    public boolean saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit) {
+    public boolean saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit, Job claim) {
         OfferVersion current = byKey.get(key(offerId, version));
-        if (current == null || current.audit() != null) {
+        if (current == null || current.audit() != null || !claims.test(claim)) {
             return false;
         }
         update(offerId, version, v -> new OfferVersion(v.id(), v.offerId(), v.version(), v.contentHash(), v.content(),
@@ -90,19 +100,15 @@ public final class InMemoryOffers implements OfferRepository {
     }
 
     @Override
-    public boolean saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization) {
+    public boolean saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization,
+            Job claim) {
         OfferVersion current = byKey.get(key(offerId, version));
-        if (current == null || current.optimization() != null) {
+        if (current == null || current.optimization() != null || !claims.test(claim)) {
             return false;
         }
         update(offerId, version, v -> new OfferVersion(v.id(), v.offerId(), v.version(), v.contentHash(), v.content(),
                 v.models(), v.forced(), v.createdAt(), v.auditJobId(), v.optimizationJobId(), v.audit(), optimization));
         return true;
-    }
-
-    @Override
-    public void saveImage(String sha256, ImageBlob image) {
-        images.putIfAbsent(sha256, image);
     }
 
     @Override

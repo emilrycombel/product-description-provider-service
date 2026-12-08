@@ -120,6 +120,7 @@ public final class CoreWorld {
                 promptResolver, clock);
         runner = new JobRunner(queue, List.of(extraction, description, categoryImport, offerAudit, offerOptimization),
                 clock, 3, Duration.ofSeconds(10));
+        offers.claims = queue::holds;
         offerService = new OfferService(offers, structured, fetcher, queue, submitter, ids, clock);
         structuredService = new StructuredDataService(structured, galleries, assigner, submitter, ids, clock);
         descriptionService = new DescriptionService(descriptions, structured, galleries, submitter);

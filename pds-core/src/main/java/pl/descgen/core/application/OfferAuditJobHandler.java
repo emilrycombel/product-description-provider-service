@@ -2,6 +2,7 @@ package pl.descgen.core.application;
 
 import java.time.Clock;
 import java.util.Objects;
+import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.common.NotFoundException;
 import pl.descgen.core.job.Job;
@@ -56,21 +57,37 @@ public final class OfferAuditJobHandler implements JobHandler {
         ExternalId offerId = Objects.requireNonNull(job.externalId(), "externalId");
         OfferVersion version = offers.findVersion(offerId, request.version())
                 .orElseThrow(() -> new NotFoundException("offer version", offerId + " v" + request.version()));
-        // a retry after the audit was stored but before the next job was submitted only submits it
+        int number = version.version();
+        // a retry after the audit was stored but before the next job was attached only attaches it
         if (version.audit() == null) {
             ResolvedModel model = models.resolve(LlmStage.OFFER_AUDIT, version.models());
             EffectivePrompt prompt = prompts.resolve(LlmStage.OFFER_AUDIT, null);
             OfferAudit audit = llm.auditOffer(inputs.build(version, model), prompt.version().body(), model);
-            // false: another attempt of this job stored its audit first, and that one stays
-            offers.saveAudit(offerId, version.version(), new OfferStepResult<>(audit, model.model().name(),
-                    model.model().version(), prompt.version().label(), clock.instant(), checks.audit(audit)));
+            boolean stored = offers.saveAudit(offerId, number, new OfferStepResult<>(audit, model.model().name(),
+                    model.model().version(), prompt.version().label(), clock.instant(), checks.audit(audit)), job);
+            if (!stored && reload(offerId, number).audit() == null) {
+                throw superseded(job);
+            }
         }
-        OfferVersion current = offers.findVersion(offerId, version.version()).orElse(version);
-        if (current.optimizationJobId() == null) {
-            JobTicket next = submitter.submit(JobType.OPTIMIZE_OFFER, offerId,
-                    new JobRequest.OptimizeOffer(version.version()));
-            offers.attachOptimizationJob(offerId, version.version(), next.jobId());
+        if (reload(offerId, number).optimizationJobId() == null) {
+            JobTicket next = submitter.submit(JobType.OPTIMIZE_OFFER, offerId, new JobRequest.OptimizeOffer(number));
+            // a job submitted here but not attached is never run: the optimization checks that it is attached
+            if (!offers.attachOptimizationJob(offerId, number, next.jobId(), job)
+                    && reload(offerId, number).optimizationJobId() == null) {
+                throw superseded(job);
+            }
         }
-        return ResultPaths.offer(offerId, version.version());
+        return ResultPaths.offer(offerId, number);
+    }
+
+    private OfferVersion reload(ExternalId offerId, int version) {
+        return offers.findVersion(offerId, version)
+                .orElseThrow(() -> new NotFoundException("offer version", offerId + " v" + version));
+    }
+
+    /** This attempt lost its claim (requeued as stale, or the job ended meanwhile); it stores nothing. */
+    static ConflictException superseded(Job job) {
+        return new ConflictException("JOB_SUPERSEDED", "attempt " + job.attempts() + " of job " + job.id()
+                + " no longer holds it; its result was not stored", job.id().toString());
     }
 }

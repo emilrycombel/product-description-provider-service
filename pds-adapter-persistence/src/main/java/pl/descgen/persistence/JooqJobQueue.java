@@ -131,7 +131,7 @@ public final class JooqJobQueue implements JobQueue {
     }
 
     /** Still running under this claim: a requeued and reclaimed job has a higher attempt number. */
-    private static Condition heldBy(Job claim) {
+    static Condition heldBy(Job claim) {
         return Db.Job.ID.eq(claim.id())
                 .and(Db.Job.STATUS.eq(JobStatus.RUNNING.name()))
                 .and(Db.Job.ATTEMPTS.eq(claim.attempts()));

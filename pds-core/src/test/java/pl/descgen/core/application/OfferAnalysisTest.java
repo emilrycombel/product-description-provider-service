@@ -276,15 +276,19 @@ class OfferAnalysisTest {
         world.offers.byKey.put(OFFER.value() + "#1", new OfferVersion(done.id(), OFFER, 1, done.contentHash(),
                 done.content(), done.models(), false, done.createdAt(), done.auditJobId(), null, done.audit(), null));
         int calls = world.llm.calls.size();
-        world.offerAudit.handle(job(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(1)));
+        world.offerAudit.handle(claim(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(1)));
         assertThat(world.llm.calls).hasSize(calls);
         assertThat(world.offers.findLatest(OFFER).orElseThrow().optimizationJobId()).isNotNull();
 
+        Job optimization = claim(JobType.OPTIMIZE_OFFER, new JobRequest.OptimizeOffer(1));
         world.offers.byKey.put(OFFER.value() + "#1", new OfferVersion(done.id(), OFFER, 1, done.contentHash(),
-                done.content(), done.models(), false, done.createdAt(), done.auditJobId(), null, null, null));
-        assertThatThrownBy(() -> world.offerOptimization.handle(job(JobType.OPTIMIZE_OFFER,
-                new JobRequest.OptimizeOffer(1)))).isInstanceOfSatisfying(DomainException.class,
-                        e -> assertThat(e.code()).isEqualTo("OFFER_NOT_AUDITED"));
+                done.content(), done.models(), false, done.createdAt(), done.auditJobId(), optimization.id(), null,
+                null));
+        assertThatThrownBy(() -> world.offerOptimization.handle(optimization)).isInstanceOfSatisfying(
+                DomainException.class, e -> assertThat(e.code()).isEqualTo("OFFER_NOT_AUDITED"));
+        // a job the audit could not attach never does any work
+        assertThatThrownBy(() -> world.offerOptimization.handle(claim(JobType.OPTIMIZE_OFFER,
+                new JobRequest.OptimizeOffer(1)))).isInstanceOf(TransientFailureException.class);
         assertThatThrownBy(() -> world.offerOptimization.handle(job(JobType.OPTIMIZE_OFFER,
                 new JobRequest.OptimizeOffer(7)))).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> world.offerAudit.handle(job(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(7))))
@@ -295,6 +299,37 @@ class OfferAnalysisTest {
                 new JobRequest.AuditOffer(1)))).isInstanceOf(IllegalArgumentException.class);
         assertThat(world.offerAudit.type()).isEqualTo(JobType.AUDIT_OFFER);
         assertThat(world.offerOptimization.type()).isEqualTo(JobType.OPTIMIZE_OFFER);
+    }
+
+    @Test
+    void anAttemptThatLostItsClaimStoresNothingAndStartsNothing() {
+        world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro"));
+        Job audit = world.queue.claimNext(world.clock.instant()).orElseThrow();
+        // meanwhile the job ended (another attempt failed it), so this attempt no longer holds it
+        world.queue.fail(audit, new JobError("BOOM", "failed", List.of()), world.clock.instant());
+
+        assertThatThrownBy(() -> world.offerAudit.handle(audit)).isInstanceOfSatisfying(DomainException.class,
+                e -> assertThat(e.code()).isEqualTo("JOB_SUPERSEDED"));
+        OfferVersion version = world.offers.findLatest(OFFER).orElseThrow();
+        assertThat(version.audit()).isNull();
+        assertThat(version.optimizationJobId()).isNull();
+        assertThat(world.queue.jobs.values()).noneMatch(j -> j.type() == JobType.OPTIMIZE_OFFER);
+        assertThat(world.offerService.latest(OFFER).status()).isEqualTo(OfferStatus.FAILED);
+
+        world.offerService.reanalyse(OFFER, ModelSelection.NONE);
+        world.runner.runNext();
+        Job optimization = world.queue.claimNext(world.clock.instant()).orElseThrow();
+        world.queue.fail(optimization, new JobError("BOOM", "failed", List.of()), world.clock.instant());
+        assertThatThrownBy(() -> world.offerOptimization.handle(optimization))
+                .isInstanceOfSatisfying(DomainException.class, e -> assertThat(e.code()).isEqualTo("JOB_SUPERSEDED"));
+        assertThat(world.offers.findVersion(OFFER, 2).orElseThrow().optimization()).isNull();
+    }
+
+    /** A RUNNING job the queue knows, as a worker holds it. */
+    private Job claim(JobType type, JobRequest request) {
+        Job running = job(type, request);
+        world.queue.jobs.put(running.id(), running);
+        return running;
     }
 
     private Job job(JobType type, JobRequest request) {
@@ -335,7 +370,10 @@ class OfferAnalysisTest {
         OfferVersion snapshot = new OfferVersion(attached.id(), OFFER, 1, attached.contentHash(), attached.content(),
                 attached.models(), false, attached.createdAt(), attached.auditJobId(), null, attached.audit(), null);
 
-        assertThat(world.offerService.view(snapshot).status()).isEqualTo(OfferStatus.OPTIMIZING);
+        OfferView handingOver = world.offerService.view(snapshot);
+        assertThat(handingOver.status()).isEqualTo(OfferStatus.OPTIMIZING);
+        // the job reported is the optimization the stored version links, not the finished audit
+        assertThat(OfferService.activeJob(handingOver)).isEqualTo(attached.optimizationJobId()).isNotNull();
         runAll();
         assertThat(world.offerService.view(snapshot).status()).isEqualTo(OfferStatus.DONE);
     }

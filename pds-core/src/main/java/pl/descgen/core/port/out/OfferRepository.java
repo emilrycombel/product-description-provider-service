@@ -1,10 +1,12 @@
 package pl.descgen.core.port.out;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.extraction.ImageBlob;
+import pl.descgen.core.job.Job;
 import pl.descgen.core.offer.OfferAudit;
 import pl.descgen.core.offer.OfferOptimization;
 import pl.descgen.core.offer.OfferStepResult;
@@ -13,8 +15,12 @@ import pl.descgen.core.offer.OfferVersion;
 /** Offer versions with their analyses, and the inline images they refer to. */
 public interface OfferRepository {
 
-    /** Stores a new version; an existing (offer, version) raises a ConflictException. */
-    void insert(OfferVersion version);
+    /**
+     * Stores a new version and the inline images it refers to, in one transaction: if the version cannot be
+     * stored (an existing (offer, version) raises a ConflictException), no image is stored either. Images
+     * already stored under the same SHA-256 are kept.
+     */
+    void insert(OfferVersion version, Map<String, ImageBlob> inlineImages);
 
     Optional<OfferVersion> findLatest(ExternalId offerId);
 
@@ -28,21 +34,22 @@ public interface OfferRepository {
 
     void attachAuditJob(ExternalId offerId, int version, UUID jobId);
 
-    void attachOptimizationJob(ExternalId offerId, int version, UUID jobId);
-
-    /**
-     * Stores the audit unless the version already has one, in one atomic step: of two attempts of the same
-     * job (a stale one and its retry), the first to finish wins and the other cannot overwrite it.
-     *
-     * @return true when stored
+    /*
+     * The writes below take the claim of the job doing them (as returned by JobQueue.claimNext). Each applies
+     * in one statement only while that job is still RUNNING under the claim and the field is still empty, so
+     * an attempt that lost its claim (requeued as stale, or failed meanwhile) cannot store anything, and of
+     * two attempts the first result stays.
      */
-    boolean saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit);
 
-    /** Stores the optimization unless the version already has one, as {@link #saveAudit} does. */
-    boolean saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization);
+    /** @return true when attached */
+    boolean attachOptimizationJob(ExternalId offerId, int version, UUID jobId, Job claim);
 
-    /** Stores inline image bytes under their SHA-256; storing the same bytes again changes nothing. */
-    void saveImage(String sha256, ImageBlob image);
+    /** @return true when stored */
+    boolean saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit, Job claim);
+
+    /** @return true when stored */
+    boolean saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization,
+            Job claim);
 
     Optional<ImageBlob> findImage(String sha256);
 }

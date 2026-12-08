@@ -5,6 +5,7 @@ import java.util.Objects;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.common.NotFoundException;
+import pl.descgen.core.common.TransientFailureException;
 import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobRequest;
 import pl.descgen.core.job.JobType;
@@ -55,6 +56,11 @@ public final class OfferOptimizationJobHandler implements JobHandler {
         ExternalId offerId = Objects.requireNonNull(job.externalId(), "externalId");
         OfferVersion version = offers.findVersion(offerId, request.version())
                 .orElseThrow(() -> new NotFoundException("offer version", offerId + " v" + request.version()));
+        if (!job.id().equals(version.optimizationJobId())) {
+            // the audit job attaches this job right after submitting it; a job it could not attach never runs
+            throw new TransientFailureException("job " + job.id() + " is not attached to offer " + offerId + " v"
+                    + version.version() + " yet");
+        }
         OfferStepResult<OfferAudit> audit = version.audit();
         if (audit == null) {
             throw new ConflictException("OFFER_NOT_AUDITED", "offer " + offerId + " v" + version.version()
@@ -65,10 +71,13 @@ public final class OfferOptimizationJobHandler implements JobHandler {
             EffectivePrompt prompt = prompts.resolve(LlmStage.OFFER_OPTIMIZATION, null);
             OfferOptimization optimization = llm.optimizeOffer(inputs.build(version, model), audit.answer(),
                     prompt.version().body(), model);
-            // false: another attempt of this job stored its hints first, and those stay
-            offers.saveOptimization(offerId, version.version(), new OfferStepResult<>(optimization,
+            boolean stored = offers.saveOptimization(offerId, version.version(), new OfferStepResult<>(optimization,
                     model.model().name(), model.model().version(), prompt.version().label(), clock.instant(),
-                    checks.optimization(optimization, version.content())));
+                    checks.optimization(optimization, version.content())), job);
+            if (!stored && offers.findVersion(offerId, version.version()).filter(v -> v.optimization() != null)
+                    .isEmpty()) {
+                throw OfferAuditJobHandler.superseded(job);
+            }
         }
         return ResultPaths.offer(offerId, version.version());
     }

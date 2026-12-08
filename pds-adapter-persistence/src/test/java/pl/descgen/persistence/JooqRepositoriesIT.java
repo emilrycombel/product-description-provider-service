@@ -382,30 +382,44 @@ class JooqRepositoriesIT {
                 null, ExternalId.of("SKU-1"), 3);
         OfferVersion first = OfferVersion.ingested(UUID.randomUUID(), offer, 1, content,
                 ModelSelection.of(LlmStage.OFFER_AUDIT, "gpt"), false, now);
-        offers.insert(first);
+        offers.insert(first, Map.of("abc", new ImageBlob(new byte[] {1, 2}, "image/png")));
         offers.insert(OfferVersion.ingested(UUID.randomUUID(), ExternalId.of("other"), 1, content, ModelSelection.NONE,
-                false, now.plusSeconds(5)));
-        assertThatThrownBy(() -> offers.insert(first)).isInstanceOf(ConflictException.class);
+                false, now.plusSeconds(5)), Map.of("abc", new ImageBlob(new byte[] {9}, "image/png")));
+        // a clashing version stores none of its images
+        assertThatThrownBy(() -> offers.insert(first, Map.of("def", new ImageBlob(new byte[] {3}, "image/png"))))
+                .isInstanceOf(ConflictException.class);
+        assertThat(offers.findImage("def")).isEmpty();
+        assertThat(offers.findImage("abc").orElseThrow().bytes()).containsExactly(1, 2);
 
+        JooqJobQueue queue = new JooqJobQueue(dsl);
         UUID auditJob = UUID.randomUUID();
         UUID optimizationJob = UUID.randomUUID();
+        queue.enqueue(Job.queued(auditJob, JobType.AUDIT_OFFER, offer, "a", new JobRequest.AuditOffer(1), now));
+        Job claim = queue.claimNext(now).orElseThrow();
+        Job stale = new Job(claim.id(), claim.type(), claim.externalId(), claim.requestHash(), claim.status(),
+                claim.request(), null, null, claim.attempts() - 1, claim.runAfter(), claim.createdAt(), null);
         offers.attachAuditJob(offer, 1, auditJob);
-        offers.attachOptimizationJob(offer, 1, optimizationJob);
+        assertThat(offers.attachOptimizationJob(offer, 1, optimizationJob, stale)).isFalse();
+        assertThat(offers.attachOptimizationJob(offer, 1, optimizationJob, claim)).isTrue();
+        assertThat(offers.attachOptimizationJob(offer, 1, UUID.randomUUID(), claim)).isFalse();
         OfferStepResult<OfferAudit> audit = new OfferStepResult<>(new OfferAudit(new RawJson("{\"quality_score\":74}"),
                 74, 80, 70, null, "MINOR", "KEEP", "TEXT_ONLY"), "gpt", 2, "default-offer_audit@1", now, List.of("x"));
         OfferStepResult<OfferOptimization> optimization = new OfferStepResult<>(new OfferOptimization(
                 new RawJson("{}"), "IMPROVE_TITLE", "Nowy tytuł szkła hartowanego",
                 List.of(new OfferOptimization.Section(List.of(new OfferOptimization.Item("TEXT", "<p>a</p>"))))),
                 "gpt", 2, "default-offer_optimization@1", now, List.of());
-        assertThat(offers.saveAudit(offer, 1, audit)).isTrue();
-        assertThat(offers.saveOptimization(offer, 1, optimization)).isTrue();
-        // a second attempt of the same job cannot overwrite the first result
+        // an attempt that lost its claim stores nothing; the first result of the current one stays
+        assertThat(offers.saveAudit(offer, 1, audit, stale)).isFalse();
+        assertThat(offers.findVersion(offer, 1).orElseThrow().audit()).isNull();
+        assertThat(offers.saveAudit(offer, 1, audit, claim)).isTrue();
+        assertThat(offers.saveOptimization(offer, 1, optimization, stale)).isFalse();
+        assertThat(offers.saveOptimization(offer, 1, optimization, claim)).isTrue();
         OfferStepResult<OfferAudit> late = new OfferStepResult<>(audit.answer(), "other", 1, "p@1", now, List.of());
-        assertThat(offers.saveAudit(offer, 1, late)).isFalse();
+        assertThat(offers.saveAudit(offer, 1, late, claim)).isFalse();
         assertThat(offers.saveOptimization(offer, 1, new OfferStepResult<>(optimization.answer(), "other", 1, "p@1",
-                now, List.of()))).isFalse();
+                now, List.of()), claim)).isFalse();
         offers.insert(OfferVersion.ingested(UUID.randomUUID(), offer, 2, content, ModelSelection.NONE, true,
-                now.plusSeconds(10)));
+                now.plusSeconds(10)), Map.of());
 
         OfferVersion stored = offers.findVersion(offer, 1).orElseThrow();
         assertThat(stored.content()).isEqualTo(content);
@@ -426,12 +440,9 @@ class JooqRepositoriesIT {
         // a version can be stored with its analysis, e.g. when copied
         OfferVersion full = new OfferVersion(UUID.randomUUID(), ExternalId.of("full"), 1, content.hash(), content,
                 ModelSelection.NONE, false, now, auditJob, optimizationJob, audit, optimization);
-        offers.insert(full);
+        offers.insert(full, Map.of());
         assertThat(offers.findLatest(ExternalId.of("full"))).contains(full);
 
-        offers.saveImage("abc", new ImageBlob(new byte[] {1, 2}, "image/png"));
-        offers.saveImage("abc", new ImageBlob(new byte[] {9}, "image/png"));
-        assertThat(offers.findImage("abc").orElseThrow().bytes()).containsExactly(1, 2);
         assertThat(offers.findImage("nope")).isEmpty();
     }
 

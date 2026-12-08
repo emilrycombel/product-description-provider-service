@@ -80,17 +80,16 @@ public final class OfferService implements OfferUseCases {
             OfferView current = view(latest.get());
             boolean same = latest.get().contentHash().equals(content.hash());
             if (same && !submission.force() && current.status() != OfferStatus.FAILED) {
-                return new OfferSubmissionResult(offerId, latest.get().version(), activeJob(latest.get(), current),
-                        true, current.status());
+                return new OfferSubmissionResult(offerId, latest.get().version(), activeJob(current), true,
+                        current.status());
             }
             if (current.status().active()) {
                 throw new ConflictException("OFFER_ANALYSIS_RUNNING", "version " + latest.get().version()
                         + " of offer " + offerId + " is still being analysed; send again when it has finished",
-                        String.valueOf(activeJob(latest.get(), current)));
+                        String.valueOf(activeJob(current)));
             }
         }
-        inline.forEach(offers::saveImage);
-        return start(offerId, latest, content, submission.models());
+        return start(offerId, latest, content, submission.models(), inline);
     }
 
     @Override
@@ -101,25 +100,28 @@ public final class OfferService implements OfferUseCases {
         if (current.status().active()) {
             throw new ConflictException("OFFER_ANALYSIS_RUNNING", "version " + latest.version() + " of offer "
                     + offerId + " is still being analysed; try again when it has finished",
-                    String.valueOf(activeJob(latest, current)));
+                    String.valueOf(activeJob(current)));
         }
-        return start(offerId, Optional.of(latest), latest.content(), models);
+        return start(offerId, Optional.of(latest), latest.content(), models, Map.of());
     }
 
     private OfferSubmissionResult start(ExternalId offerId, Optional<OfferVersion> latest, OfferContent content,
-            ModelSelection models) {
+            ModelSelection models, Map<String, ImageBlob> inline) {
         int number = latest.map(v -> v.version() + 1).orElse(1);
         boolean forced = latest.isPresent() && latest.get().contentHash().equals(content.hash());
-        offers.insert(OfferVersion.ingested(ids.newId(), offerId, number, content, models, forced, clock.instant()));
+        offers.insert(OfferVersion.ingested(ids.newId(), offerId, number, content, models, forced, clock.instant()),
+                inline);
         JobTicket ticket = submitter.submit(JobType.AUDIT_OFFER, offerId, new JobRequest.AuditOffer(number));
         offers.attachAuditJob(offerId, number, ticket.jobId());
         return new OfferSubmissionResult(offerId, number, ticket.jobId(), false, OfferStatus.QUEUED);
     }
 
-    private static @Nullable UUID activeJob(OfferVersion version, OfferView view) {
+    /** The job working on the version as the view saw it (which may be newer than the one first read). */
+    static @Nullable UUID activeJob(OfferView view) {
         if (!view.status().active()) {
             return null;
         }
+        OfferVersion version = view.version();
         return version.optimizationJobId() != null ? version.optimizationJobId() : version.auditJobId();
     }
 

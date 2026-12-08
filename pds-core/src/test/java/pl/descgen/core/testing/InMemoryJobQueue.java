@@ -59,7 +59,8 @@ public final class InMemoryJobQueue implements JobQueue {
         return next.map(j -> jobs.get(j.id()));
     }
 
-    private boolean holds(Job claim) {
+    /** Whether the job still runs under this claim. */
+    public boolean holds(Job claim) {
         Job j = jobs.get(claim.id());
         return j != null && j.status() == JobStatus.RUNNING && j.attempts() == claim.attempts();
     }
