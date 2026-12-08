@@ -177,8 +177,8 @@ final class ApiExamples {
                 "content": "<h1>Szkło hartowane Spigen</h1><p>Ochrona ekranu iPhone 16 Pro.</p>"}]}]},
               "images": [
                 {"url": "https://a.allegroimg.com/original/11/abc.jpg"},
-                {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-                 "mediaType": "image/png"}
+                {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6k\
+            gAAAABJRU5ErkJggg==", "mediaType": "image/png"}
               ],
               "category": {"id": "10532"},
               "productId": "SKU-12345",
@@ -213,7 +213,8 @@ final class ApiExamples {
                 "description": {"sections": []},
                 "images": [{"position": 0, "url": "https://a.allegroimg.com/original/11/abc.jpg"}],
                 "category": "10532", "productId": "SKU-12345", "productDataVersion": 4},
-              "audit": {"model": "gpt", "modelVersion": 2, "prompt": "default-offer_audit@1", "at": "2026-12-08T10:00:40Z",
+              "audit": {"model": "gpt", "modelVersion": 2, "prompt": "default-offer_audit@1",
+                "at": "2026-12-08T10:00:40Z",
                 "checks": [], "qualityScore": 74, "titleScore": 82, "descriptionScore": 70, "galleryScore": null,
                 "classification": "MINOR", "recommendedAction": "IMPROVE_DESCRIPTION", "scoreScope": "TEXT_ONLY",
                 "result": {"offer_id": "17283946501", "issues": []}},
