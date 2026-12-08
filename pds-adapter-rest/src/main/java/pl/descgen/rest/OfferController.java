@@ -63,7 +63,7 @@ public class OfferController {
     })
     @PutMapping(path = "/{offerId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, @Nullable Object>> submit(@PathVariable String offerId,
-            @RequestParam(defaultValue = "false") boolean force, @RequestBody OfferDtos.OfferRequest request) {
+            @RequestParam(defaultValue = "false") boolean force, @RequestBody OfferRequest request) {
         OfferSubmissionResult result = offers.submit(request.toDomain(offerId, force));
         Map<String, @Nullable Object> body = OfferResponses.submission(result);
         if (result.unchanged()) {
