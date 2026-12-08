@@ -20,7 +20,9 @@ public record OfferOptimization(
         @Nullable List<Section> proposedDescription) {
 
     public OfferOptimization {
-        proposedDescription = proposedDescription == null ? null : List.copyOf(proposedDescription);
+        if (proposedDescription != null) {
+            proposedDescription = List.copyOf(proposedDescription);
+        }
     }
 
     /**
