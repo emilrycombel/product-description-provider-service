@@ -286,13 +286,10 @@ class OfferAnalysisTest {
                 null));
         assertThatThrownBy(() -> world.offerOptimization.handle(optimization)).isInstanceOfSatisfying(
                 DomainException.class, e -> assertThat(e.code()).isEqualTo("OFFER_NOT_AUDITED"));
-        // a job the audit could not attach does no work: it waits while the audit job runs, then ends at once
-        Job orphan = claim(JobType.OPTIMIZE_OFFER, new JobRequest.OptimizeOffer(1));
-        assertThatThrownBy(() -> world.offerOptimization.handle(orphan)).isInstanceOfSatisfying(
-                DomainException.class, e -> assertThat(e.code()).isEqualTo("OFFER_JOB_NOT_ATTACHED"));
-        Job auditJob = world.queue.find(done.auditJobId()).orElseThrow();
-        world.queue.jobs.put(auditJob.id(), withStatus(auditJob, JobStatus.RUNNING, null));
-        assertThatThrownBy(() -> world.offerOptimization.handle(orphan)).isInstanceOf(TransientFailureException.class);
+        // a job that is not the version's optimization does no work
+        assertThatThrownBy(() -> world.offerOptimization.handle(claim(JobType.OPTIMIZE_OFFER,
+                new JobRequest.OptimizeOffer(1)))).isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.code()).isEqualTo("OFFER_JOB_NOT_ATTACHED"));
         assertThatThrownBy(() -> world.offerOptimization.handle(job(JobType.OPTIMIZE_OFFER,
                 new JobRequest.OptimizeOffer(7)))).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> world.offerAudit.handle(job(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(7))))
@@ -345,12 +342,37 @@ class OfferAnalysisTest {
                 e -> assertThat(e.code()).isEqualTo("JOB_SUPERSEDED"));
         assertThat(world.offers.findLatest(OFFER).orElseThrow().optimizationJobId()).isNull();
 
-        // the optimization queued earlier is not attached and its audit has ended: it ends without work
+        // the optimization queued earlier is no longer the linked one: it ends without work
         runAll();
         assertThat(world.queue.find(queuedOptimization).orElseThrow().error().code())
                 .isEqualTo("OFFER_JOB_NOT_ATTACHED");
         assertThat(world.offers.findLatest(OFFER).orElseThrow().optimization()).isNull();
         assertThat(world.offerService.latest(OFFER).status()).isEqualTo(OfferStatus.FAILED);
+    }
+
+    @Test
+    void theOptimizationIsLinkedBeforeItsJobExistsAndARetryQueuesALinkedJob() {
+        world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro"));
+        world.runner.runNext();
+        OfferVersion audited = world.offers.findLatest(OFFER).orElseThrow();
+        UUID linked = audited.optimizationJobId();
+        assertThat(world.queue.find(linked).orElseThrow().status()).isEqualTo(JobStatus.QUEUED);
+
+        // the attempt that linked it died before queueing it
+        world.queue.jobs.remove(linked);
+        Job audit = world.queue.find(audited.auditJobId()).orElseThrow();
+        world.queue.jobs.put(audit.id(), withStatus(audit, JobStatus.RUNNING, null));
+        assertThat(world.offerService.latest(OFFER).status()).isEqualTo(OfferStatus.OPTIMIZING);
+        world.queue.jobs.put(audit.id(), withStatus(audit, JobStatus.SUCCEEDED, null));
+        assertThat(world.offerService.latest(OFFER).error()).isEqualTo(OfferService.NO_JOB);
+
+        Job retry = claim(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(1));
+        world.offerAudit.handle(retry);
+        world.offerAudit.handle(retry);
+        assertThat(world.queue.jobs.values()).filteredOn(j -> j.type() == JobType.OPTIMIZE_OFFER)
+                .extracting(Job::id).containsExactly(linked);
+        assertThat(world.offers.findLatest(OFFER).orElseThrow().optimizationJobId()).isEqualTo(linked);
+        assertThat(runAll().status()).isEqualTo(OfferStatus.DONE);
     }
 
     /** A RUNNING job the queue knows, as a worker holds it. */

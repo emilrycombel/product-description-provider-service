@@ -2,12 +2,12 @@ package pl.descgen.core.application;
 
 import java.time.Clock;
 import java.util.Objects;
+import java.util.UUID;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.common.NotFoundException;
 import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobRequest;
-import pl.descgen.core.job.JobTicket;
 import pl.descgen.core.job.JobType;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ResolvedModel;
@@ -69,14 +69,17 @@ public final class OfferAuditJobHandler implements JobHandler {
                 throw superseded(job);
             }
         }
-        if (reload(offerId, number).optimizationJobId() == null) {
-            JobTicket next = submitter.submit(JobType.OPTIMIZE_OFFER, offerId, new JobRequest.OptimizeOffer(number));
-            // a job submitted here but not attached is never run: the optimization checks that it is attached
-            if (!offers.attachOptimizationJob(offerId, number, next.jobId(), job)
-                    && reload(offerId, number).optimizationJobId() == null) {
+        // the optimization is linked before its job is queued, so it never runs unlinked
+        UUID optimization = reload(offerId, number).optimizationJobId();
+        if (optimization == null) {
+            UUID reserved = submitter.reserveId();
+            if (!offers.attachOptimizationJob(offerId, number, reserved, job)) {
                 throw superseded(job);
             }
+            optimization = reserved;
         }
+        // also queues a job linked by an attempt that died before queueing it; a no-op if it exists
+        submitter.submitAs(optimization, JobType.OPTIMIZE_OFFER, offerId, new JobRequest.OptimizeOffer(number));
         return ResultPaths.offer(offerId, number);
     }
 

@@ -208,8 +208,8 @@ public class PdsConfiguration {
     @Bean
     OfferOptimizationJobHandler offerOptimizationJobHandler(JooqOfferRepository offers,
             JooqProductRepositories products, SafeImageFetcher fetcher, LlmGateway llm, ModelResolver models,
-            PromptResolver prompts, JooqJobQueue queue, Clock clock) {
-        return new OfferOptimizationJobHandler(offers, products, fetcher, llm, models, prompts, queue, clock);
+            PromptResolver prompts, Clock clock) {
+        return new OfferOptimizationJobHandler(offers, products, fetcher, llm, models, prompts, clock);
     }
 
     @Bean

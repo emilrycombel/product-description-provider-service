@@ -224,6 +224,11 @@ public final class OfferService implements OfferUseCases {
         }
         UUID optimization = version.optimizationJobId();
         if (optimization != null) {
+            if (jobs.find(optimization).isEmpty()) {
+                // linked but not queued yet: the audit job queues it right after linking, or its retry does
+                return auditStillRunning(version) ? new OfferView(version, OfferStatus.OPTIMIZING, null)
+                        : new OfferView(version, OfferStatus.FAILED, NO_JOB);
+            }
             return fromJob(version, optimization, OfferStatus.OPTIMIZING, OfferStatus.OPTIMIZING);
         }
         UUID audit = version.auditJobId();
@@ -235,6 +240,12 @@ public final class OfferService implements OfferUseCases {
             return handover(version, audit);
         }
         return fromJob(version, audit, OfferStatus.QUEUED, OfferStatus.AUDITING);
+    }
+
+    private boolean auditStillRunning(OfferVersion version) {
+        UUID audit = version.auditJobId();
+        return audit != null && jobs.find(audit)
+                .filter(j -> j.status() == JobStatus.QUEUED || j.status() == JobStatus.RUNNING).isPresent();
     }
 
     private OfferView handover(OfferVersion version, UUID auditJob) {

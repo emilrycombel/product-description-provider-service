@@ -117,7 +117,7 @@ public final class CoreWorld {
         offerAudit = new OfferAuditJobHandler(offers, structured, fetcher, llm, modelResolver, promptResolver,
                 submitter, clock);
         offerOptimization = new OfferOptimizationJobHandler(offers, structured, fetcher, llm, modelResolver,
-                promptResolver, queue, clock);
+                promptResolver, clock);
         runner = new JobRunner(queue, List.of(extraction, description, categoryImport, offerAudit, offerOptimization),
                 clock, 3, Duration.ofSeconds(10));
         offers.claims = queue::holds;

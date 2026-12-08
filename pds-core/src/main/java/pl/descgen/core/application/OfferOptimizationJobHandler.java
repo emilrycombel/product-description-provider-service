@@ -2,14 +2,11 @@ package pl.descgen.core.application;
 
 import java.time.Clock;
 import java.util.Objects;
-import java.util.UUID;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
 import pl.descgen.core.common.NotFoundException;
-import pl.descgen.core.common.TransientFailureException;
 import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobRequest;
-import pl.descgen.core.job.JobStatus;
 import pl.descgen.core.job.JobType;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ResolvedModel;
@@ -19,7 +16,6 @@ import pl.descgen.core.offer.OfferOptimization;
 import pl.descgen.core.offer.OfferStepResult;
 import pl.descgen.core.offer.OfferVersion;
 import pl.descgen.core.port.out.ImageFetcher;
-import pl.descgen.core.port.out.JobQueue;
 import pl.descgen.core.port.out.LlmGateway;
 import pl.descgen.core.port.out.OfferRepository;
 import pl.descgen.core.port.out.StructuredDataRepository;
@@ -33,41 +29,22 @@ public final class OfferOptimizationJobHandler implements JobHandler {
     private final LlmGateway llm;
     private final ModelResolver models;
     private final PromptResolver prompts;
-    private final JobQueue jobs;
     private final Clock clock;
     private final OfferChecks checks = new OfferChecks();
 
     public OfferOptimizationJobHandler(OfferRepository offers, StructuredDataRepository structured,
-            ImageFetcher fetcher, LlmGateway llm, ModelResolver models, PromptResolver prompts, JobQueue jobs,
-            Clock clock) {
+            ImageFetcher fetcher, LlmGateway llm, ModelResolver models, PromptResolver prompts, Clock clock) {
         this.offers = offers;
         this.inputs = new OfferInputs(offers, structured, fetcher, clock);
         this.llm = llm;
         this.models = models;
         this.prompts = prompts;
-        this.jobs = jobs;
         this.clock = clock;
     }
 
     @Override
     public JobType type() {
         return JobType.OPTIMIZE_OFFER;
-    }
-
-    /**
-     * The audit job attaches this job right after submitting it. While that audit job still runs, the
-     * attachment may yet come, so this is retried; once it has ended, this job was never attached (its
-     * attempt lost the claim) and ends at once, without work, so it holds no slot for a later optimization.
-     */
-    private void notAttached(Job job, OfferVersion version) {
-        UUID auditJob = version.auditJobId();
-        boolean handingOver = auditJob != null && jobs.find(auditJob)
-                .filter(j -> j.status() == JobStatus.QUEUED || j.status() == JobStatus.RUNNING).isPresent();
-        String what = "job " + job.id() + " is not attached to offer " + version.offerId() + " v" + version.version();
-        if (handingOver) {
-            throw new TransientFailureException(what + " yet");
-        }
-        throw new ConflictException("OFFER_JOB_NOT_ATTACHED", what + "; its audit has ended", job.id().toString());
     }
 
     @Override
@@ -79,7 +56,9 @@ public final class OfferOptimizationJobHandler implements JobHandler {
         OfferVersion version = offers.findVersion(offerId, request.version())
                 .orElseThrow(() -> new NotFoundException("offer version", offerId + " v" + request.version()));
         if (!job.id().equals(version.optimizationJobId())) {
-            notAttached(job, version);
+            // the audit links the job before queueing it, so only a job queued by other means gets here
+            throw new ConflictException("OFFER_JOB_NOT_ATTACHED", "job " + job.id() + " is not the optimization of "
+                    + "offer " + offerId + " v" + version.version(), job.id().toString());
         }
         OfferStepResult<OfferAudit> audit = version.audit();
         if (audit == null) {
