@@ -2,10 +2,7 @@ package pl.descgen.llm;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.notContaining;
-import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
-import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
-import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,12 +36,10 @@ import pl.descgen.core.offer.OfferOptimization;
 import pl.descgen.core.offer.OfferPromptInput;
 import pl.descgen.core.product.Fact;
 import pl.descgen.core.product.Provenance;
-import tools.jackson.databind.json.JsonMapper;
 
 @WireMockTest
 class OfferCallsTest {
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String MAIN = "https://a.allegroimg.com/original/main.jpg";
 
     private LangChain4jGateway gateway;
@@ -60,11 +55,7 @@ class OfferCallsTest {
     }
 
     private static void answer(String content) {
-        String body = JSON.writeValueAsString(Map.of("id", "c", "object", "chat.completion", "created", 1,
-                "model", "m", "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
-                        "message", Map.of("role", "assistant", "content", content))),
-                "usage", Map.of("prompt_tokens", 1, "completion_tokens", 1, "total_tokens", 2)));
-        stubFor(post(urlEqualTo("/v1/chat/completions")).willReturn(okJson(body)));
+        ChatAnswers.answer(content);
     }
 
     private static OfferPromptInput input() {
