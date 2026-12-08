@@ -335,7 +335,8 @@ class OfferAnalysisTest {
     void failingImageServersLeaveTheImageOutUnlessTheWorkerIsInterrupted() {
         String down = "https://down.example/1.jpg";
         world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro",
-                List.of(SourceImage.ofUrl(URI.create(down))), ModelSelection.of(LlmStage.OFFER_AUDIT, "vision"), false));
+                List.of(SourceImage.ofUrl(URI.create(down))), ModelSelection.of(LlmStage.OFFER_AUDIT, "vision"),
+                false));
         assertThat(runAll().status()).isEqualTo(OfferStatus.DONE);
         assertThat(world.llm.offerInputs.getFirst().images().getFirst().unavailableReason())
                 .startsWith("the image could not be downloaded: image server answered HTTP 503");
