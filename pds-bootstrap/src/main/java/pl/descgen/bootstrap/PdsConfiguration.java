@@ -213,7 +213,6 @@ public class PdsConfiguration {
     }
 
     @Bean
-    @SuppressWarnings("PMD.ExcessiveParameterList") // one handler per job type, injected by Spring
     JobRunner jobRunner(JooqJobQueue queue, ExtractionJobHandler extraction, DescriptionJobHandler description,
             CategoryImportJobHandler categoryImport, OfferAuditJobHandler offerAudit,
             OfferOptimizationJobHandler offerOptimization, Clock clock, PdsProperties properties) {
