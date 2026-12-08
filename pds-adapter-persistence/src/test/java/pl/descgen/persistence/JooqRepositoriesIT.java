@@ -418,6 +418,12 @@ class JooqRepositoriesIT {
         assertThat(offers.latestPerOffer(1)).hasSize(1);
         assertThat(offers.findVersion(offer, 9)).isEmpty();
 
+        // a version can be stored with its analysis, e.g. when copied
+        OfferVersion full = new OfferVersion(UUID.randomUUID(), ExternalId.of("full"), 1, content.hash(), content,
+                ModelSelection.NONE, false, now, auditJob, optimizationJob, audit, optimization);
+        offers.insert(full);
+        assertThat(offers.findLatest(ExternalId.of("full"))).contains(full);
+
         offers.saveImage("abc", new ImageBlob(new byte[] {1, 2}, "image/png"));
         offers.saveImage("abc", new ImageBlob(new byte[] {9}, "image/png"));
         assertThat(offers.findImage("abc").orElseThrow().bytes()).containsExactly(1, 2);
