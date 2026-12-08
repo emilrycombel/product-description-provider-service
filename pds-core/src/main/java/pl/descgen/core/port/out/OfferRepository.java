@@ -41,13 +41,13 @@ public interface OfferRepository {
      * two attempts the first result stays.
      */
 
-    /** @return true when attached */
+    /** Links the optimization job to the version; returns true when attached. */
     boolean attachOptimizationJob(ExternalId offerId, int version, UUID jobId, Job claim);
 
-    /** @return true when stored */
+    /** Stores the audit; returns true when stored. */
     boolean saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit, Job claim);
 
-    /** @return true when stored */
+    /** Stores the optimization hints; returns true when stored. */
     boolean saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization,
             Job claim);
 
