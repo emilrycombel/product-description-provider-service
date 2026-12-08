@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import pl.descgen.core.category.CategoryRecord;
 import pl.descgen.core.common.Hashing;
 import pl.descgen.core.common.InvalidInputException;
+import pl.descgen.core.common.TransientFailureException;
 import pl.descgen.core.extraction.ImageBlob;
 import pl.descgen.core.extraction.ImageFingerprint;
 import pl.descgen.core.port.out.CategoryDumpReader;
@@ -49,8 +50,12 @@ public final class FakeMedia {
             return this;
         }
 
+        /** Hosts starting with "down." answer like a failing server. */
         @Override
         public ImageBlob fetch(URI url) {
+            if (String.valueOf(url.getHost()).startsWith("down.")) {
+                throw new TransientFailureException("image server answered HTTP 503 for " + url);
+            }
             byte[] bytes = images.get(url);
             if (bytes == null) {
                 throw new InvalidInputException("IMAGE_BLOCKED", "blocked: " + url);

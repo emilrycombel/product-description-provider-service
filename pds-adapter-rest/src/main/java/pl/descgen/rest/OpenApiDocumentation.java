@@ -37,6 +37,7 @@ public class OpenApiDocumentation {
     static final String TAG_PROMPTS = "Prompts";
     static final String TAG_CATEGORIES = "Categories";
     static final String TAG_TEMPLATES = "Collection templates";
+    static final String TAG_OFFERS = "Offer audit";
 
     static final String PROBLEM_SCHEMA = "Problem";
     static final String PROBLEM_JSON = "application/problem+json";
@@ -50,8 +51,8 @@ public class OpenApiDocumentation {
                 + " `code` names the rule, `details` lists individual violations.");
         out.put("404", "The product, version, job, model, prompt, category or template does not exist.");
         out.put("409", "Conflict: a job of this kind is already running for the product (`relatedId` is its id),"
-                + " a concurrent write took the same version (retry), or gallery URLs are missing for the"
-                + " Allegro rendering.");
+                + " a concurrent write took the same version (retry), an offer is still being analysed, or gallery"
+                + " URLs are missing for the Allegro rendering.");
         out.put("422", "No usable model for a stage: no default, an unknown model, a missing capability, or an"
                 + " endpoint that would send its API key over plain http.");
         return Map.copyOf(out);
@@ -87,7 +88,8 @@ public class OpenApiDocumentation {
                         tag(TAG_LLM, "Named LLM endpoints, the models on them and the default model per stage."),
                         tag(TAG_PROMPTS, "Versioned system prompts per stage and their assignment to categories."),
                         tag(TAG_CATEGORIES, "Allegro category tree import, category prompts and variant keys."),
-                        tag(TAG_TEMPLATES, "Descriptions reused for sibling products of one collection.")))
+                        tag(TAG_TEMPLATES, "Descriptions reused for sibling products of one collection."),
+                        tag(TAG_OFFERS, "Score existing Allegro offers and get optimization hints per version.")))
                 .components(new Components().addSchemas(PROBLEM_SCHEMA, problemSchema()));
     }
 

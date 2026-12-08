@@ -20,6 +20,9 @@ import pl.descgen.core.application.JobRunner;
 import pl.descgen.core.application.JobSubmitter;
 import pl.descgen.core.application.LlmAdminService;
 import pl.descgen.core.application.ModelResolver;
+import pl.descgen.core.application.OfferAuditJobHandler;
+import pl.descgen.core.application.OfferOptimizationJobHandler;
+import pl.descgen.core.application.OfferService;
 import pl.descgen.core.application.PromptAdminService;
 import pl.descgen.core.application.PromptResolver;
 import pl.descgen.core.application.StructuredDataService;
@@ -69,6 +72,7 @@ public final class CoreWorld {
     public final InMemoryRepositories.Models models = new InMemoryRepositories.Models();
     public final InMemoryRepositories.StageDefaults defaults = new InMemoryRepositories.StageDefaults();
     public final InMemoryJobQueue queue = new InMemoryJobQueue();
+    public final InMemoryOffers offers = new InMemoryOffers();
     public final FakeLlmGateway llm = new FakeLlmGateway();
     public final FakePromptFiles promptFiles = new FakePromptFiles();
     public final FakeLlmConfigFiles llmConfigFiles = new FakeLlmConfigFiles();
@@ -87,6 +91,9 @@ public final class CoreWorld {
     public final ExtractionJobHandler extraction;
     public final DescriptionJobHandler description;
     public final CategoryImportJobHandler categoryImport;
+    public final OfferAuditJobHandler offerAudit;
+    public final OfferOptimizationJobHandler offerOptimization;
+    public final OfferService offerService;
     public final JobRunner runner;
     public final StructuredDataService structuredService;
     public final DescriptionService descriptionService;
@@ -107,8 +114,14 @@ public final class CoreWorld {
         description = new DescriptionJobHandler(structured, descriptions, templates, galleries, llm, modelResolver,
                 promptResolver, variantKeyResolver, ids, clock);
         categoryImport = new CategoryImportJobHandler(staging, dumpReader, categories, clock);
-        runner = new JobRunner(queue, List.of(extraction, description, categoryImport), clock, 3,
-                Duration.ofSeconds(10));
+        offerAudit = new OfferAuditJobHandler(offers, structured, fetcher, llm, modelResolver, promptResolver,
+                submitter, clock);
+        offerOptimization = new OfferOptimizationJobHandler(offers, structured, fetcher, llm, modelResolver,
+                promptResolver, clock);
+        runner = new JobRunner(queue, List.of(extraction, description, categoryImport, offerAudit, offerOptimization),
+                clock, 3, Duration.ofSeconds(10));
+        offers.claims = queue::holds;
+        offerService = new OfferService(offers, structured, fetcher, queue, submitter, ids, clock);
         structuredService = new StructuredDataService(structured, galleries, assigner, submitter, ids, clock);
         descriptionService = new DescriptionService(descriptions, structured, galleries, submitter);
         llmAdmin = new LlmAdminService(endpoints, models, defaults, llm, llmConfigFiles);

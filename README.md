@@ -52,6 +52,8 @@ generates **Polish product descriptions**: Allegro-compatible JSON plus simple H
   models per server. Each stage has a default model, and every request can override it.
 - **Built for unattended work.** A PostgreSQL job queue gives idempotent submission, retries with
   backoff and virtual-thread workers. Several instances can run against one database.
+- **Offer audit.** Send an existing Allegro offer (title, description, images) to get it scored
+  and then optimization hints, each version kept with its analysis and the models that made it.
 - **OpenAPI 3.1 and Swagger UI**, plus an admin UI for configuration.
 
 ## Quick start
@@ -285,6 +287,8 @@ stage, a prompt whose stage differs here) is refused before anything changes.
   | `CATEGORY` | Choosing a category | – | `EXTRACTION` |
   | `DESCRIPTION` | Writing descriptions | – | – |
   | `POLISH` | Proof-reading Polish | – | – |
+  | `OFFER_AUDIT` | Scoring an existing offer | – (sees images only with `VISION`) | `DESCRIPTION` |
+  | `OFFER_OPTIMIZATION` | Improvement hints for an audited offer | – (as above) | `DESCRIPTION` |
 
   Each stage has a default model. Every request can override it through `models`, for example
   `{"VISION": "qwen-vl"}`, or the `?model=` shorthand when generating a description.
@@ -304,9 +308,48 @@ step. Every entry of the file is checked, kept ones included, and a model on an 
 default naming an unknown model or one without the stage's capabilities, a missing required key or
 an unsupported `formatVersion` refuses the whole file before anything changes.
 
+### Offer audit
+
+Existing Allegro offers can be checked and improved without being products of this service.
+`PUT /api/v1/offers/{offerId}` takes the offer as Allegro shows it: `title` (or `name`), the
+`description` object (`{"sections": [...]}`) and `images` in gallery order, each a `url` the
+service fetches or inline `base64` with a `mediaType` (JPEG, PNG, WebP or GIF). Optional parts:
+`category` (an id, a path or `{"id": ...}`), `parameters`, `keywordEvidence`, `performance`, `gpsr`
+(any JSON), and `productId`, a product of this service whose latest structured data are sent as
+the verified facts.
+
+Each ingestion becomes a **version**, and two jobs run on it:
+
+1. **Audit** (`OFFER_AUDIT`): scores the title, description, each image and the gallery, lists
+   issues and improvement briefs.
+2. **Optimization** (`OFFER_OPTIMIZATION`): starts when the audit is stored and proposes up to three
+   titles, an Allegro description, image actions and manual checks, from the offer and its audit.
+
+The models see the pixels only when they have `VISION`; otherwise each image is described as not
+sent and the auditor scores the listing as text only. An image that cannot be fetched is described
+the same way instead of failing the step, also when its server is down or too slow. The service also checks the answers: whether the scores
+follow the prompt's formula and thresholds, and whether a proposed title or description breaks
+Allegro's rules (length, sections, HTML tags, 40,000 bytes, image URLs from the gallery). These
+findings are stored as `checks` next to the answer; they never discard it.
+
+**Nothing changed, nothing runs.** The content (title, description, images, the optional parts and
+the linked product's data version) is hashed. If it equals the latest version's and that analysis
+has not failed, the answer is `200` with `unchanged: true` and nothing starts. Send `force: true`
+(or `?force=true`), or `POST /offers/{offerId}:reanalyse`, to analyse it again as a new version,
+for example after choosing other models (`models`) or editing a prompt. A re-analysis copies the
+stored content as it is, including the linked product's data version; a forced resend uses the
+product's latest data. While an analysis of the
+offer is running, a new one is refused with `409 OFFER_ANALYSIS_RUNNING`.
+
+Each version keeps its content, both answers in full, the scores read from them, the model (with
+its configuration version) and prompt version of each step, and its status: `QUEUED`, `AUDITING`, `OPTIMIZING`, `DONE` or
+`FAILED` (with the error). The shipped prompts `default-offer_audit` and
+`default-offer_optimization` are edited like any other prompt. The service adds a short contract to
+each: what the input holds and the answer fields it reads.
+
 ### Jobs
 
-Extraction, description generation and category import are **asynchronous**:
+Extraction, description generation, category import and the offer steps are **asynchronous**:
 
 1. The request returns `202 Accepted` with a job ticket and a `Location` header.
 2. Poll `GET /api/v1/jobs/{jobId}` until `status` is `SUCCEEDED` (follow `_links.result`) or
@@ -477,6 +520,18 @@ All paths start with `/api/v1`. JSON responses carry HAL `_links`. See
 | `GET` | `/jobs/{jobId}` | Job status, error and result link |
 | `GET` | `/jobs?limit=50` | Recent jobs, newest first |
 
+### Offer audit
+
+| Method | Path | Description |
+|---|---|---|
+| `PUT` | `/offers/{offerId}` | Ingest an offer and start its audit; `200 unchanged` when nothing changed, `?force=true` to analyse anyway |
+| `POST` | `/offers/{offerId}:reanalyse` | Analyse the latest content again as a new version, optionally with `{"models": {...}}` |
+| `GET` | `/offers?limit=50` | The latest version of each offer with its score and status |
+| `GET` | `/offers/{offerId}` | Latest version: content, status, audit, optimization hints |
+| `GET` | `/offers/{offerId}/versions` | Every version with its score and status |
+| `GET` | `/offers/{offerId}/versions/{n}` | One version |
+| `GET` | `/offers/{offerId}/versions/{n}/images/{position}` | An inline image of that version |
+
 ### LLM configuration
 
 | Method | Path | Description |
@@ -640,6 +695,11 @@ URL:
   description says which version of how many it is, and which model ran each stage: extraction,
   image reading and category choice for the structured data it describes, then writing and
   polishing.
+- **Offers**: send an offer (title, description as Allegro JSON or HTML, image URLs or files,
+  optional product and models), list offers with their scores, and open one to read its
+  versions: the scores, issues and per-image findings of the audit, the proposed titles,
+  description (rendered when its HTML is safe) and image actions, the service's checks, the full
+  answers, and *Analyse the latest content again* with other models.
 - **Jobs**: recent jobs and their errors.
 
 ## Operations

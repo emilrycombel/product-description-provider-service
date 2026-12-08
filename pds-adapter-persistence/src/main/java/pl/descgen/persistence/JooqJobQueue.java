@@ -37,8 +37,25 @@ public final class JooqJobQueue implements JobQueue {
 
     @Override
     public void enqueue(Job job) {
+        insert(dsl, job);
+    }
+
+    @Override
+    public boolean enqueueUnderClaim(Job job, Job claim) {
+        return dsl.transactionResult(configuration -> {
+            DSLContext tx = DSL.using(configuration);
+            // the share lock holds the claim until this transaction commits
+            if (tx.selectOne().from(Db.Job.T).where(heldBy(claim)).forShare().fetchOptional().isEmpty()) {
+                return false;
+            }
+            insert(tx, job);
+            return true;
+        });
+    }
+
+    private void insert(DSLContext ctx, Job job) {
         try {
-            dsl.insertInto(Db.Job.T)
+            ctx.insertInto(Db.Job.T)
                     .set(Db.Job.ID, job.id())
                     .set(Db.Job.TYPE, job.type().name())
                     .set(Db.Job.EXTERNAL_ID, job.externalId() == null ? null : job.externalId().value())
@@ -131,7 +148,7 @@ public final class JooqJobQueue implements JobQueue {
     }
 
     /** Still running under this claim: a requeued and reclaimed job has a higher attempt number. */
-    private static Condition heldBy(Job claim) {
+    static Condition heldBy(Job claim) {
         return Db.Job.ID.eq(claim.id())
                 .and(Db.Job.STATUS.eq(JobStatus.RUNNING.name()))
                 .and(Db.Job.ATTEMPTS.eq(claim.attempts()));

@@ -13,7 +13,8 @@ import pl.descgen.core.template.TemplateMode;
  * is the SHA-256 of {@code toString()}.
  */
 public sealed interface JobRequest
-        permits JobRequest.Extraction, JobRequest.GenerateDescription, JobRequest.ImportCategories {
+        permits JobRequest.Extraction, JobRequest.GenerateDescription, JobRequest.ImportCategories,
+        JobRequest.AuditOffer, JobRequest.OptimizeOffer {
 
     /**
      * Build structured data from supplier sources.
@@ -62,5 +63,21 @@ public sealed interface JobRequest
      * @param stagedFile reference returned by the file staging port
      */
     record ImportCategories(String stagedFile) implements JobRequest {
+    }
+
+    /**
+     * Score an offer version; the job's external id is the offer id.
+     *
+     * @param version offer version
+     */
+    record AuditOffer(int version) implements JobRequest {
+    }
+
+    /**
+     * Write optimization hints for an audited offer version; the job's external id is the offer id.
+     *
+     * @param version offer version
+     */
+    record OptimizeOffer(int version) implements JobRequest {
     }
 }

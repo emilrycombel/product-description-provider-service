@@ -37,7 +37,9 @@ final class PersistenceJson {
     @JsonSubTypes({
         @JsonSubTypes.Type(value = JobRequest.Extraction.class, name = "EXTRACTION"),
         @JsonSubTypes.Type(value = JobRequest.GenerateDescription.class, name = "GENERATE_DESCRIPTION"),
-        @JsonSubTypes.Type(value = JobRequest.ImportCategories.class, name = "IMPORT_CATEGORIES")
+        @JsonSubTypes.Type(value = JobRequest.ImportCategories.class, name = "IMPORT_CATEGORIES"),
+        @JsonSubTypes.Type(value = JobRequest.AuditOffer.class, name = "AUDIT_OFFER"),
+        @JsonSubTypes.Type(value = JobRequest.OptimizeOffer.class, name = "OPTIMIZE_OFFER")
     })
     interface JobRequestMixin {
     }

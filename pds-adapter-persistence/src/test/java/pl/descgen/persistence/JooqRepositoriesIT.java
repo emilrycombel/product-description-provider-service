@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -29,9 +32,11 @@ import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.category.CategoryNode;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
+import pl.descgen.core.common.RawJson;
 import pl.descgen.core.description.Description;
 import pl.descgen.core.description.DescriptionDraft;
 import pl.descgen.core.description.GenerationInfo;
+import pl.descgen.core.extraction.ImageBlob;
 import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobError;
 import pl.descgen.core.job.JobRequest;
@@ -45,6 +50,12 @@ import pl.descgen.core.llm.LlmProvider;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ModelParameters;
 import pl.descgen.core.llm.ModelSelection;
+import pl.descgen.core.offer.OfferAudit;
+import pl.descgen.core.offer.OfferContent;
+import pl.descgen.core.offer.OfferImage;
+import pl.descgen.core.offer.OfferOptimization;
+import pl.descgen.core.offer.OfferStepResult;
+import pl.descgen.core.offer.OfferVersion;
 import pl.descgen.core.port.out.CategoryRepository;
 import pl.descgen.core.product.Fact;
 import pl.descgen.core.product.Provenance;
@@ -80,7 +91,8 @@ class JooqRepositoriesIT {
 
     @BeforeEach
     void clean() {
-        dsl.execute("TRUNCATE job, description, collection_template, gallery_url, structured_data, source_bundle, "
+        dsl.execute("TRUNCATE offer_version, offer_image, job, description, collection_template, gallery_url, "
+                + "structured_data, source_bundle, "
                 + "product, category_prompt, prompt_version, prompt, llm_stage_default, llm_model, llm_endpoint, "
                 + "category_memory, category_variant_keys, allegro_category CASCADE");
     }
@@ -361,6 +373,123 @@ class JooqRepositoriesIT {
         endpoints.delete("openai");
         assertThat(models.list()).isEmpty();
         assertThat(endpoints.find("openai")).isEmpty();
+    }
+
+    @Test
+    void offerVersionsKeepTheirContentAndAnalysis() {
+        JooqOfferRepository offers = new JooqOfferRepository(dsl);
+        ExternalId offer = ExternalId.of("1728");
+        OfferContent content = new OfferContent("Szkło hartowane do iPhone 16 Pro",
+                new RawJson("{\"sections\":[]}"), List.of(OfferImage.ofUrl(0, URI.create("https://a.example/1.jpg")),
+                        OfferImage.inline(1, "abc", "image/png")), "10532", new RawJson("{\"a\":1}"), null, null,
+                null, ExternalId.of("SKU-1"), 3);
+        OfferVersion first = OfferVersion.ingested(UUID.randomUUID(), offer, 1, content,
+                ModelSelection.of(LlmStage.OFFER_AUDIT, "gpt"), false, now);
+        offers.insert(first, Map.of("abc", new ImageBlob(new byte[] {1, 2}, "image/png")));
+        offers.insert(OfferVersion.ingested(UUID.randomUUID(), ExternalId.of("other"), 1, content, ModelSelection.NONE,
+                false, now.plusSeconds(5)), Map.of("abc", new ImageBlob(new byte[] {9}, "image/png")));
+        // a clashing version stores none of its images
+        assertThatThrownBy(() -> offers.insert(first, Map.of("def", new ImageBlob(new byte[] {3}, "image/png"))))
+                .isInstanceOf(ConflictException.class);
+        assertThat(offers.findImage("def")).isEmpty();
+        assertThat(offers.findImage("abc").orElseThrow().bytes()).containsExactly(1, 2);
+
+        JooqJobQueue queue = new JooqJobQueue(dsl);
+        UUID auditJob = UUID.randomUUID();
+        UUID optimizationJob = UUID.randomUUID();
+        queue.enqueue(Job.queued(auditJob, JobType.AUDIT_OFFER, offer, "a", new JobRequest.AuditOffer(1), now));
+        Job claim = queue.claimNext(now).orElseThrow();
+        Job stale = new Job(claim.id(), claim.type(), claim.externalId(), claim.requestHash(), claim.status(),
+                claim.request(), null, null, claim.attempts() - 1, claim.runAfter(), claim.createdAt(), null);
+        offers.attachAuditJob(offer, 1, auditJob);
+        assertThat(offers.attachOptimizationJob(offer, 1, optimizationJob, stale)).isFalse();
+        assertThat(offers.attachOptimizationJob(offer, 1, optimizationJob, claim)).isTrue();
+        assertThat(offers.attachOptimizationJob(offer, 1, UUID.randomUUID(), claim)).isFalse();
+        // follow-up work is queued only under a held claim
+        Job followUp = Job.queued(optimizationJob, JobType.OPTIMIZE_OFFER, offer, "o", new JobRequest.OptimizeOffer(1),
+                now);
+        assertThat(queue.enqueueUnderClaim(followUp, stale)).isFalse();
+        assertThat(queue.find(optimizationJob)).isEmpty();
+        assertThat(queue.enqueueUnderClaim(followUp, claim)).isTrue();
+        assertThat(queue.find(optimizationJob)).isPresent();
+        OfferStepResult<OfferAudit> audit = new OfferStepResult<>(new OfferAudit(new RawJson("{\"quality_score\":74}"),
+                74, 80, 70, null, "MINOR", "KEEP", "TEXT_ONLY"), "gpt", 2, "default-offer_audit@1", now, List.of("x"));
+        OfferStepResult<OfferOptimization> optimization = new OfferStepResult<>(new OfferOptimization(
+                new RawJson("{}"), "IMPROVE_TITLE", "Nowy tytuł szkła hartowanego",
+                List.of(new OfferOptimization.Section(List.of(new OfferOptimization.Item("TEXT", "<p>a</p>"))))),
+                "gpt", 2, "default-offer_optimization@1", now, List.of());
+        // an attempt that lost its claim stores nothing; the first result of the current one stays
+        assertThat(offers.saveAudit(offer, 1, audit, stale)).isFalse();
+        assertThat(offers.findVersion(offer, 1).orElseThrow().audit()).isNull();
+        assertThat(offers.saveAudit(offer, 1, audit, claim)).isTrue();
+        assertThat(offers.saveOptimization(offer, 1, optimization, stale)).isFalse();
+        assertThat(offers.saveOptimization(offer, 1, optimization, claim)).isTrue();
+        OfferStepResult<OfferAudit> late = new OfferStepResult<>(audit.answer(), "other", 1, "p@1", now, List.of());
+        assertThat(offers.saveAudit(offer, 1, late, claim)).isFalse();
+        assertThat(offers.saveOptimization(offer, 1, new OfferStepResult<>(optimization.answer(), "other", 1, "p@1",
+                now, List.of()), claim)).isFalse();
+        offers.insert(OfferVersion.ingested(UUID.randomUUID(), offer, 2, content, ModelSelection.NONE, true,
+                now.plusSeconds(10)), Map.of());
+
+        OfferVersion stored = offers.findVersion(offer, 1).orElseThrow();
+        assertThat(stored.content()).isEqualTo(content);
+        assertThat(stored.contentHash()).isEqualTo(content.hash());
+        assertThat(stored.models()).isEqualTo(ModelSelection.of(LlmStage.OFFER_AUDIT, "gpt"));
+        assertThat(stored.auditJobId()).isEqualTo(auditJob);
+        assertThat(stored.optimizationJobId()).isEqualTo(optimizationJob);
+        assertThat(stored.audit()).isEqualTo(audit);
+        assertThat(stored.optimization()).isEqualTo(optimization);
+        assertThat(offers.findLatest(offer).orElseThrow().version()).isEqualTo(2);
+        assertThat(offers.findLatest(offer).orElseThrow().forced()).isTrue();
+        assertThat(offers.versions(offer)).extracting(OfferVersion::version).containsExactly(2, 1);
+        assertThat(offers.latestPerOffer(10)).extracting(v -> v.offerId().value() + "@" + v.version())
+                .containsExactly("1728@2", "other@1");
+        assertThat(offers.latestPerOffer(1)).hasSize(1);
+        assertThat(offers.findVersion(offer, 9)).isEmpty();
+
+        // a version can be stored with its analysis, e.g. when copied
+        OfferVersion full = new OfferVersion(UUID.randomUUID(), ExternalId.of("full"), 1, content.hash(), content,
+                ModelSelection.NONE, false, now, auditJob, optimizationJob, audit, optimization);
+        offers.insert(full, Map.of());
+        assertThat(offers.findLatest(ExternalId.of("full"))).contains(full);
+
+        assertThat(offers.findImage("nope")).isEmpty();
+    }
+
+    @Test
+    void aClaimEndedConcurrentlyBlocksTheWriteItGuards() throws Exception {
+        JooqOfferRepository offers = new JooqOfferRepository(dsl);
+        JooqJobQueue queue = new JooqJobQueue(dsl);
+        ExternalId offer = ExternalId.of("race");
+        OfferContent content = new OfferContent("Szkło hartowane do iPhone 16 Pro", new RawJson("{\"sections\":[]}"),
+                List.of(), null, null, null, null, null, null, null);
+        offers.insert(OfferVersion.ingested(UUID.randomUUID(), offer, 1, content, ModelSelection.NONE, false, now),
+                Map.of());
+        queue.enqueue(Job.queued(UUID.randomUUID(), JobType.AUDIT_OFFER, offer, "a", new JobRequest.AuditOffer(1),
+                now));
+        Job claim = queue.claimNext(now).orElseThrow();
+        OfferStepResult<OfferAudit> audit = new OfferStepResult<>(new OfferAudit(new RawJson("{}"), 74, 80, 70, null,
+                "MINOR", "KEEP", "TEXT_ONLY"), "gpt", 1, "p@1", now, List.of());
+
+        CountDownLatch requeued = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread requeue = new Thread(() -> dsl.transaction(configuration -> {
+            DSL.using(configuration).update(Db.Job.T).set(Db.Job.STATUS, JobStatus.QUEUED.name())
+                    .where(Db.Job.ID.eq(claim.id())).execute();
+            requeued.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+        }));
+        requeue.start();
+        assertThat(requeued.await(10, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Boolean> save = CompletableFuture.supplyAsync(() -> offers.saveAudit(offer, 1, audit, claim));
+        Thread.sleep(300);
+        // the write waits for the transaction that is ending the claim
+        assertThat(save).isNotDone();
+        release.countDown();
+        requeue.join(10_000);
+
+        assertThat(save.get(10, TimeUnit.SECONDS)).isFalse();
+        assertThat(offers.findVersion(offer, 1).orElseThrow().audit()).isNull();
     }
 
     @Test

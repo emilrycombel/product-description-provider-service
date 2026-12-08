@@ -2,6 +2,7 @@ package pl.descgen.core.application;
 
 import java.time.Clock;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
@@ -56,5 +57,34 @@ public final class JobSubmitter {
             throw e;
         }
         return JobTicket.of(job, false);
+    }
+
+    /** A new job id, for work that is linked to its job before the job is queued. */
+    public UUID reserveId() {
+        return ids.newId();
+    }
+
+    /**
+     * Queues follow-up work of the job holding {@code claim} under an id chosen beforehand (see
+     * {@link #reserveId}). Repeating it is safe: when a job with that id exists, including one queued
+     * concurrently by another attempt, nothing more is queued. Requests are not deduplicated: the id is the
+     * identity.
+     *
+     * @return true when the job exists afterwards; false when it did not and the claim is no longer held
+     */
+    public boolean submitAs(UUID id, JobType type, @Nullable ExternalId externalId, JobRequest request, Job claim) {
+        if (queue.find(id).isPresent()) {
+            return true;
+        }
+        String hash = Hashing.sha256Hex(type + "|" + externalId + "|" + request);
+        try {
+            return queue.enqueueUnderClaim(Job.queued(id, type, externalId, hash, request, clock.instant()), claim);
+        } catch (ConflictException e) {
+            // another attempt queued the same id first
+            if (queue.find(id).isPresent()) {
+                return true;
+            }
+            throw e;
+        }
     }
 }

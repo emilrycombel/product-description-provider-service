@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Offer ' + ${view.version().offerId().value()})}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main th:with="v=${view.version()}, oid=${view.version().offerId().value()}">
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <p class="crumbs"><a href="/admin/offers">Offers</a></p>
+    <section class="card">
+        <h2 th:text="'Offer ' + ${oid} + ' · v' + ${v.version()}"></h2>
+        <nav class="versions">
+            <span class="muted" th:text="${versions.size()} + (${versions.size() == 1} ? ' version:' : ' versions:')"></span>
+            <a th:each="o : ${versions}" th:href="@{/admin/offers/{id}(id=${oid},v=${o.version().version()})}"
+               th:classappend="${o.version().version() == v.version()} ? 'current'"
+               th:title="${o.version().createdAt()} + ' · ' + ${o.status()}
+                         + (${o.version().audit() != null} ? ' · score ' + ${o.version().audit().answer().qualityScore()} : '')
+                         + (${o.version().forced()} ? ' · same content, analysed again' : '')"
+               th:text="'v' + ${o.version().version()}"></a>
+        </nav>
+        <p class="notice" th:if="${v.version() != latestVersion}">You are viewing an older version.
+            <a th:href="@{/admin/offers/{id}(id=${oid})}" th:text="'Show the latest (v' + ${latestVersion} + ')'"></a></p>
+        <p>Status <span class="pill" th:classappend="${view.status().name() == 'FAILED'} ? 'warn'"
+                        th:text="${view.status()}"></span>
+            <span class="muted" th:text="' · ingested ' + ${v.createdAt()}"></span>
+            <span class="muted" th:if="${v.forced()}"> · same content as the previous version, analysed again</span>
+            <span class="muted" th:unless="${v.models().requested().isEmpty()}"
+                  th:text="' · models ' + ${v.models().requested()}"></span></p>
+        <div class="error" th:if="${view.error() != null}"
+             th:text="${view.error().code()} + ': ' + ${view.error().message()}"></div>
+        <p class="muted" th:if="${view.status().active()}">The analysis is running; reload to see its progress.</p>
+        <form method="post" th:action="@{/admin/offers/{id}/reanalyse(id=${oid})}" th:unless="${view.status().active()}">
+            <label>Audit model <select name="auditModel"><option value="">default</option>
+                <option th:each="m : ${modelNames}" th:value="${m}" th:text="${m}"></option></select></label>
+            <label>Optimization model <select name="optimizationModel"><option value="">default</option>
+                <option th:each="m : ${modelNames}" th:value="${m}" th:text="${m}"></option></select></label>
+            <button>Analyse the latest content again</button>
+            <span class="muted">creates a new version with the same content</span>
+        </form>
+    </section>
+
+    <section class="card" th:with="c=${v.content()}">
+        <h2>Content</h2>
+        <p><strong th:text="${c.title()}"></strong>
+            <span class="muted" th:text="' · ' + ${c.title().codePointCount(0, c.title().length())} + ' characters'"></span></p>
+        <p class="muted">
+            <span th:if="${c.category() != null}" th:text="'Category ' + ${c.category()} + ' · '"></span>
+            <span th:if="${c.productId() != null}">Verified facts from product
+                <a th:href="@{/admin/products/{id}(id=${c.productId().value()},sd=${c.productDataVersion()})}"
+                   th:text="${c.productId().value()} + ' v' + ${c.productDataVersion()}"></a></span>
+            <span th:if="${c.productId() == null}">No linked product: facts are checked against the offer text only.</span></p>
+        <div class="gallery">
+            <a th:each="i : ${c.images()}" th:href="${i.isInline()} ? @{/api/v1/offers/{id}/versions/{n}/images/{p}(id=${oid},n=${v.version()},p=${i.position()})} : ${i.reference()}"
+               th:title="'Position ' + ${i.position()}">
+                <img th:src="${i.isInline()} ? @{/api/v1/offers/{id}/versions/{n}/images/{p}(id=${oid},n=${v.version()},p=${i.position()})} : ${i.reference()}"
+                     th:alt="'Image ' + ${i.position()}" loading="lazy"></a>
+        </div>
+        <details><summary>Current description</summary>
+            <div class="described" th:each="section : ${currentSections}">
+                <div th:each="item : ${section}">
+                    <div th:if="${item.safe()}" th:utext="${item.content()}"></div>
+                    <pre th:if="${!item.safe() && item.type() == 'TEXT'}" th:text="${item.content()}"></pre>
+                    <p th:if="${item.type() == 'IMAGE'}" class="muted" th:text="'Image: ' + ${item.content()}"></p>
+                </div>
+            </div>
+        </details>
+    </section>
+
+    <section class="card" th:if="${v.audit() != null}" th:with="s=${v.audit()}, a=${v.audit().answer()}">
+        <h2>Audit</h2>
+        <p class="muted" th:text="${s.model()} + ' v' + ${s.modelVersion()} + ' · ' + ${s.prompt()} + ' · ' + ${s.at()}"></p>
+        <table class="models scores">
+            <tr><th>Quality</th><th>Title</th><th>Description</th><th>Gallery</th><th>Classification</th>
+                <th>Recommended</th><th>Scope</th></tr>
+            <tr><td class="score" th:text="${a.qualityScore()}"></td>
+                <td th:text="${a.titleScore()}"></td>
+                <td th:text="${a.descriptionScore()}"></td>
+                <td th:text="${a.galleryScore() ?: '—'}"></td>
+                <td th:text="${a.classification()}"></td>
+                <td th:text="${a.recommendedAction()}"></td>
+                <td th:text="${a.scoreScope()}"></td></tr>
+        </table>
+        <div class="notice" th:unless="${s.checks().isEmpty()}">
+            <strong>Service checks</strong>
+            <div th:each="c : ${s.checks()}" th:text="${c}"></div></div>
+        <p class="muted"><span th:each="e : ${audit.statuses()}" th:text="${e.key} + ': ' + ${e.value} + ' · '"></span></p>
+        <table class="models">
+            <tr th:unless="${audit.titleSubscores().isEmpty()}"><th>Title subscores</th>
+                <td th:each="e : ${audit.titleSubscores()}" th:text="${e.key} + ' ' + ${e.value}"></td></tr>
+            <tr th:unless="${audit.descriptionSubscores().isEmpty()}"><th>Description subscores</th>
+                <td th:each="e : ${audit.descriptionSubscores()}" th:text="${e.key} + ' ' + ${e.value}"></td></tr>
+        </table>
+        <p th:each="e : ${audit.feedback()}"><strong th:text="${e.key}"></strong>: <span th:text="${e.value}"></span></p>
+        <h3 th:unless="${audit.issues().isEmpty()}">Issues</h3>
+        <table th:unless="${audit.issues().isEmpty()}">
+            <tr><th>Severity</th><th>Verification</th><th>Field</th><th>Code</th><th>Evidence</th><th>Recommendation</th></tr>
+            <tr th:each="i : ${audit.issues()}">
+                <td th:text="${i.get('severity')}"></td><td th:text="${i.get('verification')}"></td>
+                <td th:text="${i.get('field')}"></td><td th:text="${i.get('code')}"></td>
+                <td th:text="${i.get('evidence')}"></td>
+                <td th:text="${i.get('recommendation') ?: i.get('explanation')}"></td></tr>
+        </table>
+        <h3 th:unless="${audit.images().isEmpty()}">Images</h3>
+        <table th:unless="${audit.images().isEmpty()}">
+            <tr><th>Position</th><th>Inspected</th><th>Score</th><th>Fidelity</th><th>Action</th><th>Issues</th>
+                <th>Editing brief</th></tr>
+            <tr th:each="i : ${audit.images()}">
+                <td th:text="${i.get('position')}"></td><td th:text="${i.get('inspection_status')}"></td>
+                <td th:text="${i.get('image_score')}"></td><td th:text="${i.get('fidelity_status')}"></td>
+                <td th:text="${i.get('recommended_action')}"></td><td th:text="${i.get('issues')}"></td>
+                <td th:text="${i.get('editing_brief')}"></td></tr>
+        </table>
+        <div th:each="b : ${audit.briefs()}" th:unless="${b.value.isEmpty()}">
+            <h3 th:text="${b.key}"></h3>
+            <ul><li th:each="line : ${b.value}" th:text="${line}"></li></ul>
+        </div>
+        <details><summary>The audit model's full answer</summary><pre class="json" th:text="${auditJson}"></pre></details>
+    </section>
+
+    <section class="card" th:if="${v.optimization() != null}" th:with="s=${v.optimization()}, o=${v.optimization().answer()}">
+        <h2>Optimization hints</h2>
+        <p class="muted" th:text="${s.model()} + ' v' + ${s.modelVersion()} + ' · ' + ${s.prompt()} + ' · ' + ${s.at()}"></p>
+        <p>Action <span class="pill" th:text="${o.action()}"></span>
+            <span class="muted" th:each="e : ${optimization.statuses()}" th:text="' · ' + ${e.key} + ': ' + ${e.value}"></span></p>
+        <div class="notice" th:unless="${s.checks().isEmpty()}">
+            <strong>Service checks</strong>
+            <div th:each="c : ${s.checks()}" th:text="${c}"></div></div>
+        <table class="models" th:if="${o.proposedTitle() != null}">
+            <tr><th>Current title</th><td th:text="${v.content().title()}"></td></tr>
+            <tr><th>Proposed title</th><td><strong th:text="${o.proposedTitle()}"></strong>
+                <span class="muted" th:text="' · ' + ${o.proposedTitle().codePointCount(0, o.proposedTitle().length())} + ' characters'"></span></td></tr>
+        </table>
+        <p class="muted" th:if="${o.proposedTitle() == null}">Title: keep the current one.</p>
+        <h3 th:unless="${optimization.titleCandidates().isEmpty()}">Title candidates</h3>
+        <table th:unless="${optimization.titleCandidates().isEmpty()}">
+            <tr><th>Candidate</th><th>Characters</th><th>Search fit</th><th>Evidence</th><th>Explanation</th></tr>
+            <tr th:each="t : ${optimization.titleCandidates()}">
+                <td th:text="${t.get('candidate') ?: t.get('title')}"></td><td th:text="${t.get('char_count')}"></td>
+                <td th:text="${t.get('search_fit_score')}"></td><td th:text="${t.get('evidence_level')}"></td>
+                <td th:text="${t.get('explanation')}"></td></tr>
+        </table>
+        <p th:unless="${optimization.changeSummary().isEmpty()}"><strong>Description changes</strong>:
+            <span th:text="${optimization.changeSummary()}"></span></p>
+        <details th:if="${proposedSections != null}" open><summary>Proposed description</summary>
+            <div class="described" th:each="section : ${proposedSections}">
+                <div th:each="item : ${section}">
+                    <div th:if="${item.safe()}" th:utext="${item.content()}"></div>
+                    <pre th:if="${!item.safe() && item.type() == 'TEXT'}" th:text="${item.content()}"></pre>
+                    <p th:if="${item.type() == 'IMAGE'}" class="muted" th:text="'Image: ' + ${item.content()}"></p>
+                </div>
+            </div>
+        </details>
+        <p class="muted" th:if="${proposedSections == null}">Description: keep the current one.</p>
+        <h3 th:unless="${optimization.imageActions().isEmpty()}">Image actions</h3>
+        <table th:unless="${optimization.imageActions().isEmpty()}">
+            <tr><th>Position</th><th>Action</th><th>Reason</th><th>Desired result</th><th>Editing prompt</th>
+                <th>Checks</th><th>Approval</th></tr>
+            <tr th:each="i : ${optimization.imageActions()}">
+                <td th:text="${i.get('position')}"></td><td th:text="${i.get('action')}"></td>
+                <td th:text="${i.get('reason')}"></td><td th:text="${i.get('desired_result')}"></td>
+                <td th:text="${i.get('editing_prompt')}"></td><td th:text="${i.get('verification_checks')}"></td>
+                <td th:text="${i.get('manual_approval_required')}"></td></tr>
+        </table>
+        <div th:each="l : ${optimization.lists()}" th:unless="${l.value.isEmpty()}">
+            <h3 th:text="${l.key}"></h3>
+            <ul><li th:each="line : ${l.value}" th:text="${line}"></li></ul>
+        </div>
+        <details><summary>The optimization model's full answer</summary>
+            <pre class="json" th:text="${optimizationJson}"></pre></details>
+    </section>
+</main>
+</body>
+</html>

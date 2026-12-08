@@ -42,12 +42,9 @@ import pl.descgen.core.port.out.DescriptionPromptInput;
 import pl.descgen.core.product.ExtractedFact;
 import pl.descgen.core.product.SourceBundle;
 import pl.descgen.core.testing.CoreWorld;
-import tools.jackson.databind.json.JsonMapper;
 
 @WireMockTest
 class LangChain4jGatewayTest {
-
-    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private LangChain4jGateway gateway;
     private ResolvedModel schemaModel;
@@ -66,11 +63,7 @@ class LangChain4jGatewayTest {
     }
 
     private static void answer(String content) {
-        String body = JSON.writeValueAsString(Map.of("id", "c", "object", "chat.completion", "created", 1,
-                "model", "m", "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
-                        "message", Map.of("role", "assistant", "content", content))),
-                "usage", Map.of("prompt_tokens", 1, "completion_tokens", 1, "total_tokens", 2)));
-        stubFor(post(urlEqualTo("/v1/chat/completions")).willReturn(okJson(body)));
+        ChatAnswers.answer(content);
     }
 
     @Test

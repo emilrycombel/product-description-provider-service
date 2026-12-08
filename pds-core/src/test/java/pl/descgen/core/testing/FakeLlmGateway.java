@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryChoice;
+import pl.descgen.core.common.RawJson;
 import pl.descgen.core.description.DescriptionDraft;
 import pl.descgen.core.extraction.ImageBlob;
 import pl.descgen.core.extraction.ImageReading;
@@ -18,6 +19,9 @@ import pl.descgen.core.llm.Capability;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.ProbeResult;
 import pl.descgen.core.llm.ResolvedModel;
+import pl.descgen.core.offer.OfferAudit;
+import pl.descgen.core.offer.OfferOptimization;
+import pl.descgen.core.offer.OfferPromptInput;
 import pl.descgen.core.port.out.DescriptionPromptInput;
 import pl.descgen.core.port.out.LlmGateway;
 import pl.descgen.core.product.ExtractedFact;
@@ -40,6 +44,13 @@ public class FakeLlmGateway implements LlmGateway {
     public final List<List<Category>> candidateLists = new ArrayList<>();
     public final List<String> calls = new ArrayList<>();
     public RuntimeException failNextDescription;
+    public RuntimeException failNextOfferCall;
+    public final List<OfferPromptInput> offerInputs = new ArrayList<>();
+    public OfferAudit offerAudit = new OfferAudit(new RawJson("{\"quality_score\":74}"), 74, 80, 70, null, "MINOR",
+            "IMPROVE_DESCRIPTION", "TEXT_ONLY");
+    public OfferOptimization offerOptimization = new OfferOptimization(
+            new RawJson("{\"action\":\"IMPROVE_TITLE\"}"), "IMPROVE_TITLE",
+            "Szkło hartowane Spigen do iPhone 16 Pro", null);
 
     @Override
     public ProductIdentity identifyProduct(List<String> titles, String systemPrompt, ResolvedModel model) {
@@ -94,6 +105,32 @@ public class FakeLlmGateway implements LlmGateway {
     public List<String> polish(List<String> htmlTexts, String systemPrompt, String language, ResolvedModel model) {
         calls.add("polish:" + htmlTexts.size());
         return htmlTexts.stream().map(polishFunction).toList();
+    }
+
+    @SuppressWarnings("PMD.NullAssignment") // null means "no failure armed"
+    private void throwArmedOfferFailure() {
+        RuntimeException failure = failNextOfferCall;
+        if (failure != null) {
+            failNextOfferCall = null;
+            throw failure;
+        }
+    }
+
+    @Override
+    public OfferAudit auditOffer(OfferPromptInput input, String systemPrompt, ResolvedModel model) {
+        calls.add("offer-audit:" + model.model().name());
+        offerInputs.add(input);
+        throwArmedOfferFailure();
+        return offerAudit;
+    }
+
+    @Override
+    public OfferOptimization optimizeOffer(OfferPromptInput input, OfferAudit audit, String systemPrompt,
+            ResolvedModel model) {
+        calls.add("offer-optimization:" + model.model().name());
+        offerInputs.add(input);
+        throwArmedOfferFailure();
+        return offerOptimization;
     }
 
     @Override

@@ -89,6 +89,19 @@ class ProductDescriptionFlowIT {
         answer("category_choice", "{\"categoryId\":\"3\",\"confidence\":0.92,\"reason\":\"tempered glass\"}");
         answer("polished_texts", "{\"texts\":[\"<h1>Szkło hartowane Spigen AluminaCore</h1><h2>Do iPhone 16 – "
                 + "przezroczysty</h2><p>Pomaga chronić ekran.</p>\"]}");
+        // offer steps send no schema; their user messages are told apart by their first words
+        answer("Audit this Allegro offer", """
+                {"offer_id": "1728", "title_score": 80, "description_score": 70, "gallery_score": null,
+                 "quality_score": 74, "score_scope": "TEXT_ONLY", "classification": "MINOR", "confidence": "MEDIUM",
+                 "recommended_action": "IMPROVE_DESCRIPTION", "title_feedback": "Tytuł poprawny.",
+                 "issues": [{"code": "DESC_THIN", "field": "description", "severity": "MEDIUM",
+                   "verification": "CONFIRMED", "evidence": "jedno zdanie", "recommendation": "Dodaj cechy"}],
+                 "images": [{"url": "x", "position": 0, "inspection_status": "INSPECTED", "image_score": 70}]}""");
+        answer("Optimise this audited Allegro offer", """
+                {"offer_id": "1728", "action": "IMPROVE_DESCRIPTION", "proposed_title": null,
+                 "proposed_description": {"sections": [{"items": [{"type": "TEXT",
+                   "content": "<h1>Szkło hartowane Spigen</h1><p>Twardość 9H.</p>"}]}]},
+                 "description_change_summary": "Dodano cechy.", "manual_checks": ["Sprawdź EAN"]}""");
         answer("allegro_description", """
                 {"title": "Szkło hartowane do iPhone 16 Spigen AluminaCore 9H",
                  "description": {"sections": [
@@ -293,6 +306,48 @@ class ProductDescriptionFlowIT {
 
         exportedTreeImportsBackWithItsRetiredSubtree();
         promptsAndModelsConfigurationTravelAsFiles();
+        offersAreAuditedThenOptimisedOnce();
+    }
+
+    /** An offer is scored, gets hints, is not analysed again unchanged, and its pages render. */
+    private void offersAreAuditedThenOptimisedOnce() throws IOException, InterruptedException {
+        String offer = """
+                {"name": "Szkło hartowane do iPhone 16", "productId": "GLASS-IP16",
+                 "description": {"sections": [{"items": [{"type": "TEXT", "content": "<p>Szkło.</p>"}]}]},
+                 "images": [{"url": "%s/img/1.png"}], "category": {"id": "3"}}""".formatted(MODEL_SERVER.baseUrl());
+        JsonNode submitted = json("PUT", "/api/v1/offers/1728", offer);
+        assertThat(submitted.get("version").asInt()).isEqualTo(1);
+        JsonNode version = null;
+        for (int i = 0; i < 200; i++) {
+            version = json("GET", "/api/v1/offers/1728", null);
+            String status = version.get("status").asString();
+            if ("DONE".equals(status) || "FAILED".equals(status)) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+        assertThat(version.get("status").asString()).as("offer %s", version).isEqualTo("DONE");
+        assertThat(version.get("audit").get("qualityScore").asInt()).isEqualTo(74);
+        assertThat(version.get("audit").get("prompt").asString()).isEqualTo("default-offer_audit@1");
+        assertThat(version.get("audit").get("checks")).isEmpty();
+        assertThat(version.get("optimization").get("action").asString()).isEqualTo("IMPROVE_DESCRIPTION");
+        assertThat(version.get("content").get("productDataVersion").asInt()).isPositive();
+        assertThat(MODEL_SERVER.findAll(postRequestedFor(urlEqualTo("/v1/chat/completions"))
+                .withRequestBody(containing("Audit this Allegro offer"))
+                .withRequestBody(containing("data:image/png;base64,"))
+                .withRequestBody(containing("Input and output contract")))).hasSize(1);
+
+        HttpResponse<String> again = send("PUT", "/api/v1/offers/1728", offer, "application/json");
+        assertThat(again.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(again.body()).get("unchanged").asBoolean()).isTrue();
+
+        for (String page : List.of("/admin/offers", "/admin/offers/1728", "/admin/offers/1728?v=1")) {
+            HttpResponse<String> response = send("GET", page, null, null);
+            assertThat(response.statusCode()).as(page).isEqualTo(200);
+            assertThat(response.body()).as(page).contains("</html>").doesNotContain("NOT_FOUND:", "INVALID_INPUT:");
+        }
+        assertThat(send("GET", "/admin/offers/1728", null, null).body())
+                .contains("Optimization hints", "DESC_THIN", "<h1>Szkło hartowane Spigen</h1>");
     }
 
     /** Prompts and the models configuration (exported without secrets) import back without changes. */

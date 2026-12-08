@@ -64,5 +64,8 @@ class PersistenceUnitTest {
                 .isEqualTo(CoreWorld.gpsr());
         assertThat(json.readStringMap(json.write(Map.of("a", "b")))).containsEntry("a", "b");
         assertThat(json.write(withImage).data()).contains("\"kind\":\"IMAGE\"");
+        for (JobRequest offerStep : List.of(new JobRequest.AuditOffer(3), new JobRequest.OptimizeOffer(3))) {
+            assertThat(json.read(json.write(offerStep), JobRequest.class)).isEqualTo(offerStep);
+        }
     }
 }
