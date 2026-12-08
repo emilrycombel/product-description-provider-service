@@ -405,6 +405,13 @@ class JooqRepositoriesIT {
         assertThat(offers.attachOptimizationJob(offer, 1, optimizationJob, stale)).isFalse();
         assertThat(offers.attachOptimizationJob(offer, 1, optimizationJob, claim)).isTrue();
         assertThat(offers.attachOptimizationJob(offer, 1, UUID.randomUUID(), claim)).isFalse();
+        // follow-up work is queued only under a held claim
+        Job followUp = Job.queued(optimizationJob, JobType.OPTIMIZE_OFFER, offer, "o", new JobRequest.OptimizeOffer(1),
+                now);
+        assertThat(queue.enqueueUnderClaim(followUp, stale)).isFalse();
+        assertThat(queue.find(optimizationJob)).isEmpty();
+        assertThat(queue.enqueueUnderClaim(followUp, claim)).isTrue();
+        assertThat(queue.find(optimizationJob)).isPresent();
         OfferStepResult<OfferAudit> audit = new OfferStepResult<>(new OfferAudit(new RawJson("{\"quality_score\":74}"),
                 74, 80, 70, null, "MINOR", "KEEP", "TEXT_ONLY"), "gpt", 2, "default-offer_audit@1", now, List.of("x"));
         OfferStepResult<OfferOptimization> optimization = new OfferStepResult<>(new OfferOptimization(

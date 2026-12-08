@@ -16,6 +16,14 @@ public interface JobQueue {
     /** Stores a queued job; an active job of the same product and type raises a ConflictException. */
     void enqueue(Job job);
 
+    /**
+     * Enqueues follow-up work only while {@code claim} is still held, in one transaction that locks the
+     * claimed job's row, so an attempt that lost its claim cannot queue anything.
+     *
+     * @return false, enqueueing nothing, when the claim is no longer held
+     */
+    boolean enqueueUnderClaim(Job job, Job claim);
+
     Optional<Job> findActive(@Nullable ExternalId externalId, JobType type);
 
     Optional<Job> findSucceeded(@Nullable ExternalId externalId, JobType type, String requestHash);

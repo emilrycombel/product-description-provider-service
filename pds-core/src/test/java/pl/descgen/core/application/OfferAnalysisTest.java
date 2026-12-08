@@ -366,6 +366,11 @@ class OfferAnalysisTest {
         world.queue.jobs.put(audit.id(), withStatus(audit, JobStatus.SUCCEEDED, null));
         assertThat(world.offerService.latest(OFFER).error()).isEqualTo(OfferService.NO_JOB);
 
+        // an attempt that lost its claim does not queue it
+        assertThatThrownBy(() -> world.offerAudit.handle(job(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(1))))
+                .isInstanceOfSatisfying(DomainException.class, e -> assertThat(e.code()).isEqualTo("JOB_SUPERSEDED"));
+        assertThat(world.queue.find(linked)).isEmpty();
+
         Job retry = claim(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(1));
         world.offerAudit.handle(retry);
         world.offerAudit.handle(retry);

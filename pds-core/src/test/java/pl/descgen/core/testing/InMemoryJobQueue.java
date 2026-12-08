@@ -32,6 +32,15 @@ public final class InMemoryJobQueue implements JobQueue {
     }
 
     @Override
+    public boolean enqueueUnderClaim(Job job, Job claim) {
+        if (!holds(claim)) {
+            return false;
+        }
+        enqueue(job);
+        return true;
+    }
+
+    @Override
     public Optional<Job> findActive(@Nullable ExternalId externalId, JobType type) {
         return jobs.values().stream()
                 .filter(j -> j.type() == type && Objects.equals(j.externalId(), externalId) && j.status().active())

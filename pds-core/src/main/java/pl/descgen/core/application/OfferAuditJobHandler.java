@@ -79,7 +79,10 @@ public final class OfferAuditJobHandler implements JobHandler {
             optimization = reserved;
         }
         // also queues a job linked by an attempt that died before queueing it; a no-op if it exists
-        submitter.submitAs(optimization, JobType.OPTIMIZE_OFFER, offerId, new JobRequest.OptimizeOffer(number));
+        if (!submitter.submitAs(optimization, JobType.OPTIMIZE_OFFER, offerId, new JobRequest.OptimizeOffer(number),
+                job)) {
+            throw superseded(job);
+        }
         return ResultPaths.offer(offerId, number);
     }
 

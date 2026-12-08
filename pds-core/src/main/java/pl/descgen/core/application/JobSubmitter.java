@@ -65,14 +65,26 @@ public final class JobSubmitter {
     }
 
     /**
-     * Queues a job under an id chosen beforehand (see {@link #reserveId}), unless a job with that id exists
-     * already, so it can be repeated safely. Requests are not deduplicated: the id is the identity.
+     * Queues follow-up work of the job holding {@code claim} under an id chosen beforehand (see
+     * {@link #reserveId}). Repeating it is safe: when a job with that id exists, including one queued
+     * concurrently by another attempt, nothing more is queued. Requests are not deduplicated: the id is the
+     * identity.
+     *
+     * @return true when the job exists afterwards; false when it did not and the claim is no longer held
      */
-    public void submitAs(UUID id, JobType type, @Nullable ExternalId externalId, JobRequest request) {
+    public boolean submitAs(UUID id, JobType type, @Nullable ExternalId externalId, JobRequest request, Job claim) {
         if (queue.find(id).isPresent()) {
-            return;
+            return true;
         }
         String hash = Hashing.sha256Hex(type + "|" + externalId + "|" + request);
-        queue.enqueue(Job.queued(id, type, externalId, hash, request, clock.instant()));
+        try {
+            return queue.enqueueUnderClaim(Job.queued(id, type, externalId, hash, request, clock.instant()), claim);
+        } catch (ConflictException e) {
+            // another attempt queued the same id first
+            if (queue.find(id).isPresent()) {
+                return true;
+            }
+            throw e;
+        }
     }
 }

@@ -168,10 +168,37 @@ class JobsTest {
         assertThat(world.staging.files).isEmpty();
     }
 
+    @Test
+    void followUpWorkIsQueuedOnceUnderItsIdAndOnlyUnderAHeldClaim() {
+        Job claim = Job.queued(UUID.randomUUID(), JobType.AUDIT_OFFER, ExternalId.of("1"), "h",
+                new JobRequest.AuditOffer(1), world.clock.instant());
+        world.queue.enqueue(claim);
+        Job held = world.queue.claimNext(world.clock.instant()).orElseThrow();
+        UUID id = world.submitter.reserveId();
+        JobRequest.OptimizeOffer request = new JobRequest.OptimizeOffer(1);
+
+        // two attempts both find the id free; the second insert conflicts, yet both see the job queued
+        JobSubmitter racing = new JobSubmitter(new RacingQueue(world.queue), world.ids, world.clock);
+        assertThat(racing.submitAs(id, JobType.OPTIMIZE_OFFER, ExternalId.of("1"), request, held)).isTrue();
+        assertThat(world.queue.find(id)).isPresent();
+        assertThat(world.submitter.submitAs(id, JobType.OPTIMIZE_OFFER, ExternalId.of("1"), request, held)).isTrue();
+
+        // another active job of that kind is a real conflict
+        assertThatThrownBy(() -> world.submitter.submitAs(world.submitter.reserveId(), JobType.OPTIMIZE_OFFER,
+                ExternalId.of("1"), request, held)).isInstanceOf(ConflictException.class);
+        // an attempt that lost its claim queues nothing
+        world.queue.fail(held, new JobError("BOOM", "failed", List.of()), world.clock.instant());
+        UUID late = world.submitter.reserveId();
+        assertThat(world.submitter.submitAs(late, JobType.OPTIMIZE_OFFER, ExternalId.of("2"), request, held))
+                .isFalse();
+        assertThat(world.queue.find(late)).isEmpty();
+    }
+
     /** Hides the active job from the pre-check, as when a concurrent submit inserts it in between. */
     private static final class RacingQueue implements JobQueue {
         private final InMemoryJobQueue delegate;
         private boolean raced;
+        private boolean racedById;
 
         RacingQueue(InMemoryJobQueue delegate) {
             this.delegate = delegate;
@@ -185,6 +212,16 @@ class JobsTest {
                         job.request(), job.createdAt()));
             }
             delegate.enqueue(job);
+        }
+
+        /** The first time, another attempt queues the same id just before this one. */
+        @Override
+        public boolean enqueueUnderClaim(Job job, Job claim) {
+            if (!racedById) {
+                racedById = true;
+                delegate.enqueue(job);
+            }
+            return delegate.enqueueUnderClaim(job, claim);
         }
 
         @Override
@@ -224,7 +261,7 @@ class JobsTest {
 
         @Override
         public Optional<Job> find(UUID jobId) {
-            return delegate.find(jobId);
+            return racedById ? delegate.find(jobId) : Optional.empty();
         }
 
         @Override
