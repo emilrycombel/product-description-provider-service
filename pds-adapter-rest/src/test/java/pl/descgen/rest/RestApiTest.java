@@ -28,6 +28,7 @@ import pl.descgen.core.description.DescriptionItem;
 import pl.descgen.core.description.DescriptionSection;
 import pl.descgen.core.description.SectionKind;
 import pl.descgen.core.job.JobRequest;
+import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ModelSelection;
 import pl.descgen.core.product.ProductImage;
 import pl.descgen.core.product.StructuredData;
@@ -233,7 +234,8 @@ class RestApiTest {
                 .andExpect(jsonPath("$.walked", hasSize(2)));
         mvc.perform(get("/api/v1/prompts/phones/versions")).andExpect(jsonPath("$", hasSize(2)));
         mvc.perform(get("/api/v1/prompts/phones/versions/1")).andExpect(jsonPath("$.body").value("v1"));
-        mvc.perform(get("/api/v1/prompts")).andExpect(jsonPath("$", hasSize(6)));
+        // a default per stage, plus the one created above
+        mvc.perform(get("/api/v1/prompts")).andExpect(jsonPath("$", hasSize(LlmStage.values().length + 1)));
         mvc.perform(post("/api/v1/prompts/phones:make-default")).andExpect(status().isNoContent());
         mvc.perform(delete("/api/v1/categories/2/prompt")).andExpect(status().isNoContent());
 
