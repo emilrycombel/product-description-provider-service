@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -127,13 +128,13 @@ class OfferApiTest {
 
     @Test
     void refusesWhatIsNotAnOffer() throws Exception {
-        for (String bad : new String[] {
-            "{\"description\": {\"sections\": []}}",
-            "{\"title\": \"Szkło hartowane\", \"description\": {\"items\": []}}",
-            "{\"title\": \"Szkło hartowane\", \"description\": \"<p>x</p>\"}",
-            "{\"title\": \"Szkło hartowane\", \"description\": {\"sections\": []}, \"category\": [1]}",
-            "{\"title\": \"Szkło hartowane\", \"description\": {\"sections\": []}, \"images\": [{\"url\": \"a b\"}]}",
-            "{\"title\": \"Szkło hartowane\", \"description\": {\"sections\": []}, \"models\": {\"NOPE\": \"x\"}}"}) {
+        String prefix = "{\"title\": \"Szkło hartowane\", \"description\": ";
+        for (String bad : List.of("{\"description\": {\"sections\": []}}",
+                prefix + "{\"items\": []}}",
+                prefix + "\"<p>x</p>\"}",
+                prefix + "{\"sections\": []}, \"category\": [1]}",
+                prefix + "{\"sections\": []}, \"images\": [{\"url\": \"a b\"}]}",
+                prefix + "{\"sections\": []}, \"models\": {\"NOPE\": \"x\"}}")) {
             mvc.perform(put("/api/v1/offers/1728").contentType(MediaType.APPLICATION_JSON).content(bad))
                     .andExpect(status().isBadRequest());
         }
