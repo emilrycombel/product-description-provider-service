@@ -170,6 +170,7 @@ final class OfferResponses {
     private static Map<String, @Nullable Object> step(OfferStepResult<?> step) {
         Map<String, @Nullable Object> out = new LinkedHashMap<>();
         out.put("model", step.model());
+        out.put("modelVersion", step.modelVersion());
         out.put("prompt", step.prompt());
         out.put("at", step.at());
         out.put("checks", step.checks());

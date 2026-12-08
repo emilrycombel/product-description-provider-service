@@ -109,15 +109,18 @@ public final class JooqOfferRepository implements OfferRepository {
     }
 
     @Override
-    public void saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit) {
-        dsl.update(Db.OfferVersion.T).set(Db.OfferVersion.AUDIT, json.write(audit)).where(key(offerId, version))
-                .execute();
+    public boolean saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit) {
+        return dsl.update(Db.OfferVersion.T).set(Db.OfferVersion.AUDIT, json.write(audit))
+                .where(key(offerId, version).and(Db.OfferVersion.AUDIT.isNull()))
+                .execute() == 1;
     }
 
     @Override
-    public void saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization) {
-        dsl.update(Db.OfferVersion.T).set(Db.OfferVersion.OPTIMIZATION, json.write(optimization))
-                .where(key(offerId, version)).execute();
+    public boolean saveOptimization(ExternalId offerId, int version,
+            OfferStepResult<OfferOptimization> optimization) {
+        return dsl.update(Db.OfferVersion.T).set(Db.OfferVersion.OPTIMIZATION, json.write(optimization))
+                .where(key(offerId, version).and(Db.OfferVersion.OPTIMIZATION.isNull()))
+                .execute() == 1;
     }
 
     private static Condition key(ExternalId offerId, int version) {

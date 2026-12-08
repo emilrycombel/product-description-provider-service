@@ -79,15 +79,25 @@ public final class InMemoryOffers implements OfferRepository {
     }
 
     @Override
-    public void saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit) {
+    public boolean saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit) {
+        OfferVersion current = byKey.get(key(offerId, version));
+        if (current == null || current.audit() != null) {
+            return false;
+        }
         update(offerId, version, v -> new OfferVersion(v.id(), v.offerId(), v.version(), v.contentHash(), v.content(),
                 v.models(), v.forced(), v.createdAt(), v.auditJobId(), v.optimizationJobId(), audit, v.optimization()));
+        return true;
     }
 
     @Override
-    public void saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization) {
+    public boolean saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization) {
+        OfferVersion current = byKey.get(key(offerId, version));
+        if (current == null || current.optimization() != null) {
+            return false;
+        }
         update(offerId, version, v -> new OfferVersion(v.id(), v.offerId(), v.version(), v.contentHash(), v.content(),
                 v.models(), v.forced(), v.createdAt(), v.auditJobId(), v.optimizationJobId(), v.audit(), optimization));
+        return true;
     }
 
     @Override

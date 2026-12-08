@@ -76,8 +76,9 @@ public class OfferController {
             tags = OpenApiDocumentation.TAG_OFFERS,
             summary = "Analyse the latest version again",
             description = "Copies the latest version's content into a new version and starts its analysis, e.g. "
-                    + "after configuring other models or editing a prompt; the same as resending the offer with "
-                    + "`force`. The body may choose models per stage: {\"models\": {\"OFFER_AUDIT\": \"gpt\"}}.")
+                    + "after configuring other models or editing a prompt. The copy keeps the linked product's "
+                    + "data version; resending the offer with `force` uses the product's latest data instead. The "
+                    + "body may choose models per stage: {\"models\": {\"OFFER_AUDIT\": \"gpt\"}}.")
     @ApiResponses(
             @ApiResponse(
                     responseCode = "202",

@@ -130,7 +130,11 @@ class OfferCallsTest {
                 "{\"quality_score\": 140, \"classification\": \"GOOD\", \"recommended_action\": \"KEEP\"}",
                 "{\"quality_score\": 70, \"title_score\": \"x\", \"classification\": \"MINOR\", "
                         + "\"recommended_action\": \"KEEP\"}",
-                "{\"quality_score\": 70, \"recommended_action\": \"KEEP\"}")) {
+                "{\"quality_score\": 70, \"recommended_action\": \"KEEP\"}",
+                "{\"quality_score\": 70, \"description_score\": 70, \"classification\": \"MINOR\", "
+                        + "\"recommended_action\": \"KEEP\", \"score_scope\": \"TEXT_ONLY\"}",
+                "{\"quality_score\": 70, \"title_score\": 70, \"description_score\": 70, "
+                        + "\"classification\": \"MINOR\", \"recommended_action\": \"KEEP\"}")) {
             answer(bad);
             assertThatThrownBy(() -> gateway.auditOffer(input(), "A", model)).as(bad)
                     .isInstanceOf(TransientFailureException.class);

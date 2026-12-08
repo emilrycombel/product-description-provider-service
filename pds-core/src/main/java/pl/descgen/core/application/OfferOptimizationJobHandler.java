@@ -65,8 +65,9 @@ public final class OfferOptimizationJobHandler implements JobHandler {
             EffectivePrompt prompt = prompts.resolve(LlmStage.OFFER_OPTIMIZATION, null);
             OfferOptimization optimization = llm.optimizeOffer(inputs.build(version, model), audit.answer(),
                     prompt.version().body(), model);
+            // false: another attempt of this job stored its hints first, and those stay
             offers.saveOptimization(offerId, version.version(), new OfferStepResult<>(optimization,
-                    model.model().name(), prompt.version().label(), clock.instant(),
+                    model.model().name(), model.model().version(), prompt.version().label(), clock.instant(),
                     checks.optimization(optimization, version.content())));
         }
         return ResultPaths.offer(offerId, version.version());

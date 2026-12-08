@@ -43,7 +43,9 @@ public record OfferContent(
         Hashing.field(out, title);
         Hashing.field(out, description.json());
         for (OfferImage image : images) {
-            Hashing.field(out, image.position() + "=" + image.reference());
+            // an inline image is its bytes and the media type it was sent with
+            Hashing.field(out, image.position() + "=" + image.reference()
+                    + (image.isInline() ? ";" + image.mediaType() : ""));
         }
         Hashing.field(out, category);
         Hashing.field(out, parameters == null ? null : parameters.json());

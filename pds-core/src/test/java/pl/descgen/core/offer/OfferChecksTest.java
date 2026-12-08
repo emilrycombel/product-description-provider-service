@@ -19,7 +19,8 @@ class OfferChecksTest {
 
     private static OfferAudit audit(int quality, Integer title, Integer description, Integer gallery,
             String classification) {
-        return new OfferAudit(ANSWER, quality, title, description, gallery, classification, "KEEP", null);
+        return new OfferAudit(ANSWER, quality, title, description, gallery, classification, "KEEP",
+                gallery == null ? "TEXT_ONLY" : "FULL_LISTING");
     }
 
     private static OfferContent content() {
@@ -37,10 +38,19 @@ class OfferChecksTest {
         assertThat(checks.audit(audit(74, 80, 70, null, "MINOR"))).isEmpty();
         assertThat(checks.audit(audit(72, 80, 70, 70, "MINOR"))).isEmpty();
         assertThat(checks.audit(audit(90, 80, 70, null, "GOOD"))).containsExactly(
-                "quality_score 90 does not follow the formula: expected 74 from title 80, description 70");
+                "quality_score 90 does not follow the TEXT_ONLY formula: expected 74 from title 80, description 70");
         assertThat(checks.audit(audit(50, 40, 40, 80, "NEEDS_IMPROVEMENT")).getFirst()).contains("gallery 80");
         assertThat(checks.audit(audit(40, null, null, null, "GOOD")))
                 .containsExactly("classification GOOD does not match quality_score 40 (REWRITE)");
+        // the declared scope picks the formula, and must agree with the gallery score
+        assertThat(checks.audit(new OfferAudit(ANSWER, 55, 100, 100, 0, "NEEDS_IMPROVEMENT", "KEEP", "TEXT_ONLY")))
+                .contains("score_scope TEXT_ONLY but gallery_score 0 given; the text formula applies",
+                        "quality_score 55 does not follow the TEXT_ONLY formula: expected 100 from title 100, "
+                                + "description 100");
+        assertThat(checks.audit(new OfferAudit(ANSWER, 74, 80, 70, null, "MINOR", "KEEP", "FULL_LISTING")))
+                .containsExactly("score_scope FULL_LISTING needs a gallery_score");
+        assertThat(checks.audit(new OfferAudit(ANSWER, 74, 80, 70, null, "MINOR", "KEEP", "PARTIAL")))
+                .containsExactly("score_scope PARTIAL is neither TEXT_ONLY nor FULL_LISTING");
         assertThat(OfferChecks.classification(85)).isEqualTo("GOOD");
         assertThat(OfferChecks.classification(84)).isEqualTo("MINOR");
         assertThat(OfferChecks.classification(69)).isEqualTo("NEEDS_IMPROVEMENT");
@@ -115,7 +125,10 @@ class OfferChecksTest {
                 new OfferContent(base.title(), base.description(), base.images(), null, null, null, null, null,
                         ExternalId.of("P"), 1),
                 new OfferContent(base.title(), base.description(), base.images(), null, null, null, null, null,
-                        ExternalId.of("P"), 2));
+                        ExternalId.of("P"), 2),
+                // the same bytes sent as another media type
+                new OfferContent(base.title(), base.description(), List.of(base.images().getFirst(),
+                        OfferImage.inline(1, "abc", "image/jpeg")), null, null, null, null, null, null, null));
         assertThat(variants.stream().map(OfferContent::hash).distinct()).hasSize(variants.size())
                 .doesNotContain(base.hash());
         assertThat(content().hash()).isEqualTo(base.hash());

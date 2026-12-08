@@ -129,10 +129,11 @@ final class OfferMessages {
     // ---- answers ----
 
     static OfferAudit auditAnswer(JsonNode root) {
-        return new OfferAudit(raw(root), score(root, "quality_score", true), optionalScore(root, "title_score"),
-                optionalScore(root, "description_score"), optionalScore(root, "gallery_score"),
+        // the gallery score alone may be null: it needs every image inspected
+        return new OfferAudit(raw(root), score(root, "quality_score", true), score(root, "title_score", true),
+                score(root, "description_score", true), optionalScore(root, "gallery_score"),
                 required(root, "classification"), required(root, "recommended_action"),
-                ModelOutput.text(root, "score_scope"));
+                required(root, "score_scope"));
     }
 
     static OfferOptimization optimizationAnswer(JsonNode root) {

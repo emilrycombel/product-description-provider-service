@@ -22,7 +22,8 @@ public interface OfferUseCases {
 
     /**
      * Analyses the latest version's content again as a new version, e.g. with other models or after a prompt
-     * change; the same as resending it with {@code force}.
+     * change. The content is copied as stored, including the linked product's data version; resending the
+     * offer with {@code force} instead uses the product's latest data.
      */
     OfferSubmissionResult reanalyse(ExternalId offerId, ModelSelection models);
 

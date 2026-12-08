@@ -327,7 +327,7 @@ Each ingestion becomes a **version**, and two jobs run on it:
 
 The models see the pixels only when they have `VISION`; otherwise each image is described as not
 sent and the auditor scores the listing as text only. An image that cannot be fetched is described
-the same way instead of failing the step. The service also checks the answers: whether the scores
+the same way instead of failing the step, also when its server is down or too slow. The service also checks the answers: whether the scores
 follow the prompt's formula and thresholds, and whether a proposed title or description breaks
 Allegro's rules (length, sections, HTML tags, 40,000 bytes, image URLs from the gallery). These
 findings are stored as `checks` next to the answer; they never discard it.
@@ -336,11 +336,13 @@ findings are stored as `checks` next to the answer; they never discard it.
 the linked product's data version) is hashed. If it equals the latest version's and that analysis
 has not failed, the answer is `200` with `unchanged: true` and nothing starts. Send `force: true`
 (or `?force=true`), or `POST /offers/{offerId}:reanalyse`, to analyse it again as a new version,
-for example after choosing other models (`models`) or editing a prompt. While an analysis of the
+for example after choosing other models (`models`) or editing a prompt. A re-analysis copies the
+stored content as it is, including the linked product's data version; a forced resend uses the
+product's latest data. While an analysis of the
 offer is running, a new one is refused with `409 OFFER_ANALYSIS_RUNNING`.
 
-Each version keeps its content, both answers in full, the scores read from them, the model and
-prompt version of each step, and its status: `QUEUED`, `AUDITING`, `OPTIMIZING`, `DONE` or
+Each version keeps its content, both answers in full, the scores read from them, the model (with
+its configuration version) and prompt version of each step, and its status: `QUEUED`, `AUDITING`, `OPTIMIZING`, `DONE` or
 `FAILED` (with the error). The shipped prompts `default-offer_audit` and
 `default-offer_optimization` are edited like any other prompt. The service adds a short contract to
 each: what the input holds and the answer fields it reads.

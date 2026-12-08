@@ -67,7 +67,7 @@
 
     <section class="card" th:if="${v.audit() != null}" th:with="s=${v.audit()}, a=${v.audit().answer()}">
         <h2>Audit</h2>
-        <p class="muted" th:text="${s.model()} + ' · ' + ${s.prompt()} + ' · ' + ${s.at()}"></p>
+        <p class="muted" th:text="${s.model()} + ' v' + ${s.modelVersion()} + ' · ' + ${s.prompt()} + ' · ' + ${s.at()}"></p>
         <table class="models scores">
             <tr><th>Quality</th><th>Title</th><th>Description</th><th>Gallery</th><th>Classification</th>
                 <th>Recommended</th><th>Scope</th></tr>
@@ -118,7 +118,7 @@
 
     <section class="card" th:if="${v.optimization() != null}" th:with="s=${v.optimization()}, o=${v.optimization().answer()}">
         <h2>Optimization hints</h2>
-        <p class="muted" th:text="${s.model()} + ' · ' + ${s.prompt()} + ' · ' + ${s.at()}"></p>
+        <p class="muted" th:text="${s.model()} + ' v' + ${s.modelVersion()} + ' · ' + ${s.prompt()} + ' · ' + ${s.at()}"></p>
         <p>Action <span class="pill" th:text="${o.action()}"></span>
             <span class="muted" th:each="e : ${optimization.statuses()}" th:text="' · ' + ${e.key} + ': ' + ${e.value}"></span></p>
         <div class="notice" th:unless="${s.checks().isEmpty()}">

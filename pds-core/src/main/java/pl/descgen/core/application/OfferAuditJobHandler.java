@@ -61,10 +61,12 @@ public final class OfferAuditJobHandler implements JobHandler {
             ResolvedModel model = models.resolve(LlmStage.OFFER_AUDIT, version.models());
             EffectivePrompt prompt = prompts.resolve(LlmStage.OFFER_AUDIT, null);
             OfferAudit audit = llm.auditOffer(inputs.build(version, model), prompt.version().body(), model);
+            // false: another attempt of this job stored its audit first, and that one stays
             offers.saveAudit(offerId, version.version(), new OfferStepResult<>(audit, model.model().name(),
-                    prompt.version().label(), clock.instant(), checks.audit(audit)));
+                    model.model().version(), prompt.version().label(), clock.instant(), checks.audit(audit)));
         }
-        if (version.optimizationJobId() == null) {
+        OfferVersion current = offers.findVersion(offerId, version.version()).orElse(version);
+        if (current.optimizationJobId() == null) {
             JobTicket next = submitter.submit(JobType.OPTIMIZE_OFFER, offerId,
                     new JobRequest.OptimizeOffer(version.version()));
             offers.attachOptimizationJob(offerId, version.version(), next.jobId());

@@ -21,6 +21,7 @@ import pl.descgen.core.common.NotFoundException;
 import pl.descgen.core.common.RawJson;
 import pl.descgen.core.common.TransientFailureException;
 import pl.descgen.core.job.Job;
+import pl.descgen.core.job.JobError;
 import pl.descgen.core.job.JobRequest;
 import pl.descgen.core.job.JobStatus;
 import pl.descgen.core.job.JobType;
@@ -299,6 +300,78 @@ class OfferAnalysisTest {
     private Job job(JobType type, JobRequest request) {
         return new Job(UUID.randomUUID(), type, OFFER, "h", JobStatus.RUNNING, request, null, null, 1,
                 world.clock.instant(), world.clock.instant(), null);
+    }
+
+    @Test
+    void anAuditThatCannotHandOverFailsTheVersionAndAllowsAnotherRun() {
+        world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro"));
+        world.runner.runNext();
+        OfferVersion audited = world.offers.findLatest(OFFER).orElseThrow();
+        OfferVersion noHandover = new OfferVersion(audited.id(), OFFER, 1, audited.contentHash(), audited.content(),
+                audited.models(), false, audited.createdAt(), audited.auditJobId(), null, audited.audit(), null);
+        world.offers.byKey.put(OFFER.value() + "#1", noHandover);
+        Job auditJob = world.queue.find(audited.auditJobId()).orElseThrow();
+
+        for (JobStatus running : List.of(JobStatus.QUEUED, JobStatus.RUNNING)) {
+            world.queue.jobs.put(auditJob.id(), withStatus(auditJob, running, null));
+            assertThat(world.offerService.latest(OFFER).status()).isEqualTo(OfferStatus.OPTIMIZING);
+        }
+        world.queue.jobs.put(auditJob.id(), withStatus(auditJob, JobStatus.SUCCEEDED, null));
+        assertThat(world.offerService.latest(OFFER).error()).isEqualTo(OfferService.NO_JOB);
+        JobError failure = new JobError("QUEUE_DOWN", "could not submit", List.of());
+        world.queue.jobs.put(auditJob.id(), withStatus(auditJob, JobStatus.FAILED, failure));
+        OfferView failed = world.offerService.latest(OFFER);
+        assertThat(failed.status()).isEqualTo(OfferStatus.FAILED);
+        assertThat(failed.error()).isEqualTo(failure);
+        assertThat(world.offerService.reanalyse(OFFER, ModelSelection.NONE).version()).isEqualTo(2);
+    }
+
+    private static Job withStatus(Job job, JobStatus status, JobError error) {
+        return new Job(job.id(), job.type(), job.externalId(), job.requestHash(), status, job.request(),
+                job.resultRef(), error, job.attempts(), job.runAfter(), job.createdAt(), job.finishedAt());
+    }
+
+    @Test
+    void failingImageServersLeaveTheImageOutUnlessTheWorkerIsInterrupted() {
+        String down = "https://down.example/1.jpg";
+        world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro",
+                List.of(SourceImage.ofUrl(URI.create(down))), ModelSelection.of(LlmStage.OFFER_AUDIT, "vision"), false));
+        assertThat(runAll().status()).isEqualTo(OfferStatus.DONE);
+        assertThat(world.llm.offerInputs.getFirst().images().getFirst().unavailableReason())
+                .startsWith("the image could not be downloaded: image server answered HTTP 503");
+        assertThat(world.offers.findLatest(OFFER).orElseThrow().audit().modelVersion())
+                .isEqualTo(world.llmAdmin.model("vision").version());
+
+        world.offerService.reanalyse(OFFER, ModelSelection.of(LlmStage.OFFER_AUDIT, "vision"));
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> world.offerAudit.handle(job(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(2))))
+                    .isInstanceOf(TransientFailureException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+    }
+
+    @Test
+    void inlineImagesAreStoredOnlyWithAnAcceptedVersionAndKeepTheirMediaType() {
+        String bytes = Base64.getEncoder().encodeToString("same-bytes".getBytes(StandardCharsets.UTF_8));
+        world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro"));
+        assertThatThrownBy(() -> world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro",
+                List.of(new SourceImage(null, bytes, "image/png", null)), ModelSelection.NONE, false)))
+                .isInstanceOf(ConflictException.class);
+        assertThat(world.offers.images).isEmpty();
+        runAll();
+
+        world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro",
+                List.of(new SourceImage(null, bytes, "image/png", null)), ModelSelection.NONE, false));
+        runAll();
+        assertThat(world.offers.images).hasSize(1);
+        OfferSubmissionResult corrected = world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro",
+                List.of(new SourceImage(null, bytes, "image/webp", null)), ModelSelection.NONE, false));
+        assertThat(corrected.unchanged()).isFalse();
+        assertThat(world.offers.images).hasSize(1);
+        assertThat(world.offerService.image(OFFER, 2, 0).mediaType()).isEqualTo("image/png");
+        assertThat(world.offerService.image(OFFER, 3, 0).mediaType()).isEqualTo("image/webp");
     }
 
     @Test

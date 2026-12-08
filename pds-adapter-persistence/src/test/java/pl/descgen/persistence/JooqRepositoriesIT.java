@@ -392,13 +392,18 @@ class JooqRepositoriesIT {
         offers.attachAuditJob(offer, 1, auditJob);
         offers.attachOptimizationJob(offer, 1, optimizationJob);
         OfferStepResult<OfferAudit> audit = new OfferStepResult<>(new OfferAudit(new RawJson("{\"quality_score\":74}"),
-                74, 80, 70, null, "MINOR", "KEEP", "TEXT_ONLY"), "gpt", "default-offer_audit@1", now, List.of("x"));
+                74, 80, 70, null, "MINOR", "KEEP", "TEXT_ONLY"), "gpt", 2, "default-offer_audit@1", now, List.of("x"));
         OfferStepResult<OfferOptimization> optimization = new OfferStepResult<>(new OfferOptimization(
                 new RawJson("{}"), "IMPROVE_TITLE", "Nowy tytuł szkła hartowanego",
                 List.of(new OfferOptimization.Section(List.of(new OfferOptimization.Item("TEXT", "<p>a</p>"))))),
-                "gpt", "default-offer_optimization@1", now, List.of());
-        offers.saveAudit(offer, 1, audit);
-        offers.saveOptimization(offer, 1, optimization);
+                "gpt", 2, "default-offer_optimization@1", now, List.of());
+        assertThat(offers.saveAudit(offer, 1, audit)).isTrue();
+        assertThat(offers.saveOptimization(offer, 1, optimization)).isTrue();
+        // a second attempt of the same job cannot overwrite the first result
+        OfferStepResult<OfferAudit> late = new OfferStepResult<>(audit.answer(), "other", 1, "p@1", now, List.of());
+        assertThat(offers.saveAudit(offer, 1, late)).isFalse();
+        assertThat(offers.saveOptimization(offer, 1, new OfferStepResult<>(optimization.answer(), "other", 1, "p@1",
+                now, List.of()))).isFalse();
         offers.insert(OfferVersion.ingested(UUID.randomUUID(), offer, 2, content, ModelSelection.NONE, true,
                 now.plusSeconds(10)));
 

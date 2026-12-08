@@ -3,7 +3,9 @@ package pl.descgen.core.application;
 import java.net.URI;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -69,7 +71,9 @@ public final class OfferService implements OfferUseCases {
 
     @Override
     public OfferSubmissionResult submit(OfferSubmission submission) {
-        OfferContent content = content(submission);
+        // inline images are decoded and checked here but stored only once a version is accepted
+        Map<String, ImageBlob> inline = new LinkedHashMap<>();
+        OfferContent content = content(submission, inline);
         ExternalId offerId = submission.offerId();
         Optional<OfferVersion> latest = offers.findLatest(offerId);
         if (latest.isPresent()) {
@@ -85,6 +89,7 @@ public final class OfferService implements OfferUseCases {
                         String.valueOf(activeJob(latest.get(), current)));
             }
         }
+        inline.forEach(offers::saveImage);
         return start(offerId, latest, content, submission.models());
     }
 
@@ -118,7 +123,7 @@ public final class OfferService implements OfferUseCases {
         return version.optimizationJobId() != null ? version.optimizationJobId() : version.auditJobId();
     }
 
-    private OfferContent content(OfferSubmission s) {
+    private OfferContent content(OfferSubmission s, Map<String, ImageBlob> inline) {
         String title = s.title().strip();
         if (title.isEmpty() || title.length() > MAX_TITLE_CHARS) {
             throw new InvalidInputException("title must have 1 to " + MAX_TITLE_CHARS + " characters");
@@ -136,7 +141,7 @@ public final class OfferService implements OfferUseCases {
                 .orElseThrow(() -> new NotFoundException("structured data of product", productId.value())).version();
         String rawCategory = s.category();
         String category = rawCategory == null || rawCategory.isBlank() ? null : rawCategory.strip();
-        return new OfferContent(title, s.description(), gallery(s.images()), category, s.parameters(),
+        return new OfferContent(title, s.description(), gallery(s.images(), inline), category, s.parameters(),
                 s.keywordEvidence(), s.performance(), s.gpsr(), productId, dataVersion);
     }
 
@@ -147,7 +152,7 @@ public final class OfferService implements OfferUseCases {
         }
     }
 
-    private List<OfferImage> gallery(List<SourceImage> sources) {
+    private List<OfferImage> gallery(List<SourceImage> sources, Map<String, ImageBlob> inline) {
         List<OfferImage> out = new ArrayList<>();
         for (SourceImage source : sources) {
             int position = out.size();
@@ -165,7 +170,7 @@ public final class OfferService implements OfferUseCases {
                 }
                 ImageBlob blob = images.fromBase64(String.valueOf(source.base64()), mediaType);
                 String sha = Hashing.sha256Hex(blob.bytes());
-                offers.saveImage(sha, blob);
+                inline.put(sha, blob);
                 out.add(OfferImage.inline(position, sha, blob.mediaType()));
             }
         }
@@ -205,8 +210,9 @@ public final class OfferService implements OfferUseCases {
         if (!image.isInline()) {
             throw new NotFoundException("inline offer image", offerId + " v" + version + " #" + position);
         }
-        return offers.findImage(String.valueOf(image.sha256()))
+        ImageBlob stored = offers.findImage(String.valueOf(image.sha256()))
                 .orElseThrow(() -> new NotFoundException("offer image", offerId + " v" + version + " #" + position));
+        return new ImageBlob(stored.bytes(), String.valueOf(image.mediaType()));
     }
 
     /** The status follows the steps' jobs: a finished step's result is stored before its job succeeds. */
@@ -218,14 +224,26 @@ public final class OfferService implements OfferUseCases {
         if (optimization != null) {
             return fromJob(version, optimization, OfferStatus.OPTIMIZING, OfferStatus.OPTIMIZING);
         }
-        if (version.audit() != null) {
-            return new OfferView(version, OfferStatus.OPTIMIZING, null);
-        }
         UUID audit = version.auditJobId();
         if (audit == null) {
             return new OfferView(version, OfferStatus.FAILED, NO_JOB);
         }
+        if (version.audit() != null) {
+            // stored, but the optimization job is not attached yet: the audit job is still handing over, or failed
+            return handover(version, audit);
+        }
         return fromJob(version, audit, OfferStatus.QUEUED, OfferStatus.AUDITING);
+    }
+
+    private OfferView handover(OfferVersion version, UUID auditJob) {
+        Optional<Job> job = jobs.find(auditJob);
+        if (job.isEmpty() || job.get().status() == JobStatus.SUCCEEDED) {
+            return new OfferView(version, OfferStatus.FAILED, NO_JOB);
+        }
+        if (job.get().status() == JobStatus.FAILED) {
+            return new OfferView(version, OfferStatus.FAILED, job.get().error());
+        }
+        return new OfferView(version, OfferStatus.OPTIMIZING, job.get().error());
     }
 
     private OfferView fromJob(OfferVersion version, UUID jobId, OfferStatus queued, OfferStatus running) {

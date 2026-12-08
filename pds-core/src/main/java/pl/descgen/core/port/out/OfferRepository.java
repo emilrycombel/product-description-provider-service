@@ -30,9 +30,16 @@ public interface OfferRepository {
 
     void attachOptimizationJob(ExternalId offerId, int version, UUID jobId);
 
-    void saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit);
+    /**
+     * Stores the audit unless the version already has one, in one atomic step: of two attempts of the same
+     * job (a stale one and its retry), the first to finish wins and the other cannot overwrite it.
+     *
+     * @return true when stored
+     */
+    boolean saveAudit(ExternalId offerId, int version, OfferStepResult<OfferAudit> audit);
 
-    void saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization);
+    /** Stores the optimization unless the version already has one, as {@link #saveAudit} does. */
+    boolean saveOptimization(ExternalId offerId, int version, OfferStepResult<OfferOptimization> optimization);
 
     /** Stores inline image bytes under their SHA-256; storing the same bytes again changes nothing. */
     void saveImage(String sha256, ImageBlob image);
