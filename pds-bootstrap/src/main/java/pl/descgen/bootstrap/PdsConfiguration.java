@@ -20,6 +20,9 @@ import pl.descgen.core.application.JobRunner;
 import pl.descgen.core.application.JobSubmitter;
 import pl.descgen.core.application.LlmAdminService;
 import pl.descgen.core.application.ModelResolver;
+import pl.descgen.core.application.OfferAuditJobHandler;
+import pl.descgen.core.application.OfferOptimizationJobHandler;
+import pl.descgen.core.application.OfferService;
 import pl.descgen.core.application.PromptAdminService;
 import pl.descgen.core.application.PromptResolver;
 import pl.descgen.core.application.StructuredDataService;
@@ -38,6 +41,7 @@ import pl.descgen.persistence.JooqDescriptionRepositories;
 import pl.descgen.persistence.JooqJobQueue;
 import pl.descgen.persistence.JooqLlmEndpointRepository;
 import pl.descgen.persistence.JooqLlmModelRepository;
+import pl.descgen.persistence.JooqOfferRepository;
 import pl.descgen.persistence.JooqProductRepositories;
 import pl.descgen.persistence.JooqStageDefaultRepository;
 
@@ -97,6 +101,11 @@ public class PdsConfiguration {
     @Bean
     JooqStageDefaultRepository stageDefaultRepository(DSLContext dsl) {
         return new JooqStageDefaultRepository(dsl);
+    }
+
+    @Bean
+    JooqOfferRepository offerRepository(DSLContext dsl) {
+        return new JooqOfferRepository(dsl);
     }
 
     @Bean
@@ -190,10 +199,32 @@ public class PdsConfiguration {
     }
 
     @Bean
+    OfferAuditJobHandler offerAuditJobHandler(JooqOfferRepository offers, JooqProductRepositories products,
+            SafeImageFetcher fetcher, LlmGateway llm, ModelResolver models, PromptResolver prompts,
+            JobSubmitter submitter, Clock clock) {
+        return new OfferAuditJobHandler(offers, products, fetcher, llm, models, prompts, submitter, clock);
+    }
+
+    @Bean
+    OfferOptimizationJobHandler offerOptimizationJobHandler(JooqOfferRepository offers,
+            JooqProductRepositories products, SafeImageFetcher fetcher, LlmGateway llm, ModelResolver models,
+            PromptResolver prompts, Clock clock) {
+        return new OfferOptimizationJobHandler(offers, products, fetcher, llm, models, prompts, clock);
+    }
+
+    @Bean
+    @SuppressWarnings("PMD.ExcessiveParameterList") // one handler per job type, injected by Spring
     JobRunner jobRunner(JooqJobQueue queue, ExtractionJobHandler extraction, DescriptionJobHandler description,
-            CategoryImportJobHandler categoryImport, Clock clock, PdsProperties properties) {
-        return new JobRunner(queue, List.of(extraction, description, categoryImport), clock,
-                properties.worker().maxAttempts(), properties.worker().baseBackoff());
+            CategoryImportJobHandler categoryImport, OfferAuditJobHandler offerAudit,
+            OfferOptimizationJobHandler offerOptimization, Clock clock, PdsProperties properties) {
+        return new JobRunner(queue, List.of(extraction, description, categoryImport, offerAudit, offerOptimization),
+                clock, properties.worker().maxAttempts(), properties.worker().baseBackoff());
+    }
+
+    @Bean
+    OfferService offerService(JooqOfferRepository offers, JooqProductRepositories products,
+            SafeImageFetcher fetcher, JooqJobQueue queue, JobSubmitter submitter, IdGenerator ids, Clock clock) {
+        return new OfferService(offers, products, fetcher, queue, submitter, ids, clock);
     }
 
     @Bean

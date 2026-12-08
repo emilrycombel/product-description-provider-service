@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{admin/layout :: head('Offers')}"></head>
+<body>
+<header th:replace="~{admin/layout :: nav}"></header>
+<main>
+    <div th:replace="~{admin/layout :: flash}"></div>
+    <section class="card">
+        <h2>Offers</h2>
+        <p class="muted" th:if="${offers.isEmpty()}">No offer has been sent yet.</p>
+        <table th:unless="${offers.isEmpty()}">
+            <tr><th>Offer</th><th>Title</th><th>Version</th><th>Status</th><th>Score</th><th>Classification</th>
+                <th>Recommended</th><th>Ingested</th></tr>
+            <tr th:each="o : ${offers}" th:with="a=${o.version().audit()}">
+                <td><a th:href="@{/admin/offers/{id}(id=${o.version().offerId().value()})}"
+                       th:text="${o.version().offerId().value()}"></a></td>
+                <td th:text="${o.version().content().title()}"></td>
+                <td th:text="'v' + ${o.version().version()}"></td>
+                <td><span class="pill" th:classappend="${o.status().name() == 'FAILED'} ? 'warn'"
+                          th:text="${o.status()}"></span></td>
+                <td class="score" th:text="${a != null ? a.answer().qualityScore() : ''}"></td>
+                <td th:text="${a != null ? a.answer().classification() : ''}"></td>
+                <td th:text="${a != null ? a.answer().recommendedAction() : ''}"></td>
+                <td class="muted" th:text="${o.version().createdAt()}"></td>
+            </tr>
+        </table>
+    </section>
+    <section class="card">
+        <h2>Send an offer</h2>
+        <p class="muted">The audit model scores the title, description and gallery (stage OFFER_AUDIT), then the
+            optimization model writes hints (OFFER_OPTIMIZATION). Images reach the models only if the model has
+            VISION. Sending the same content again starts nothing unless <em>Force</em> is ticked.</p>
+        <form method="post" action="/admin/offers" enctype="multipart/form-data">
+            <p><input name="offerId" placeholder="offer id" required>
+                <input name="title" placeholder="current title" size="60" required></p>
+            <p><label>Description: Allegro JSON <code>{"sections": [...]}</code> or HTML
+                <textarea name="description" rows="8"></textarea></label></p>
+            <p><label>Image URLs, one per line, main image first
+                <textarea class="short" name="imageUrls" rows="4" cols="90"></textarea></label></p>
+            <p><label>…or image files (added after the URLs)
+                <input type="file" name="files" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label></p>
+            <p><input name="category" placeholder="category id (optional)">
+                <input name="productId" placeholder="product id with verified facts (optional)" size="40"></p>
+            <details><summary>Parameters and keyword evidence (optional JSON)</summary>
+                <p><label>Parameters <textarea class="short" name="parameters" rows="3" cols="90"></textarea></label></p>
+                <p><label>Keyword evidence <textarea class="short" name="keywordEvidence" rows="3" cols="90"></textarea>
+                </label></p>
+            </details>
+            <p>
+                <label>Audit model <select name="auditModel"><option value="">default</option>
+                    <option th:each="m : ${modelNames}" th:value="${m}" th:text="${m}"></option></select></label>
+                <label>Optimization model <select name="optimizationModel"><option value="">default</option>
+                    <option th:each="m : ${modelNames}" th:value="${m}" th:text="${m}"></option></select></label>
+                <label><input type="checkbox" name="force" value="true"> Force</label>
+                <button>Send</button>
+            </p>
+            <p class="muted">Defaults: audit <span th:text="${auditDefault}"></span>, optimization
+                <span th:text="${optimizationDefault}"></span> (set them on the Models page).</p>
+        </form>
+    </section>
+</main>
+</body>
+</html>

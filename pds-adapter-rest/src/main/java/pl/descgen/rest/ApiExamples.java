@@ -170,6 +170,59 @@ final class ApiExamples {
             {"id": "330001", "parentId": "10532", "name": "Szkła na aparat", "leaf": true}
             """;
 
+    static final String OFFER_REQUEST = """
+            {
+              "title": "Szkło hartowane Spigen AluminaCore do iPhone 16 Pro",
+              "description": {"sections": [{"items": [{"type": "TEXT",
+                "content": "<h1>Szkło hartowane Spigen</h1><p>Ochrona ekranu iPhone 16 Pro.</p>"}]}]},
+              "images": [
+                {"url": "https://a.allegroimg.com/original/11/abc.jpg"},
+                {"base64": "iVBORw0KGgo...", "mediaType": "image/png"}
+              ],
+              "category": {"id": "10532"},
+              "productId": "SKU-12345",
+              "models": {"OFFER_AUDIT": "gpt", "OFFER_OPTIMIZATION": "gpt"},
+              "force": false
+            }""";
+
+    static final String OFFER_SUBMISSION = """
+            {
+              "offerId": "17283946501",
+              "version": 3,
+              "status": "QUEUED",
+              "unchanged": false,
+              "jobId": "0f4c6a52-8d7e-4c1b-9f0e-2b6f1d3a9c11",
+              "_links": {
+                "version": {"href": "/api/v1/offers/17283946501/versions/3"},
+                "job": {"href": "/api/v1/jobs/0f4c6a52-8d7e-4c1b-9f0e-2b6f1d3a9c11"}
+              }
+            }""";
+
+    static final String OFFER_VERSION = """
+            {
+              "offerId": "17283946501",
+              "version": 3,
+              "status": "DONE",
+              "error": null,
+              "forced": false,
+              "createdAt": "2026-12-08T10:00:00Z",
+              "contentHash": "5e1d…",
+              "models": {"OFFER_AUDIT": "gpt"},
+              "content": {"title": "Szkło hartowane Spigen AluminaCore do iPhone 16 Pro",
+                "description": {"sections": []},
+                "images": [{"position": 0, "url": "https://a.allegroimg.com/original/11/abc.jpg"}],
+                "category": "10532", "productId": "SKU-12345", "productDataVersion": 4},
+              "audit": {"model": "gpt", "prompt": "default-offer_audit@1", "at": "2026-12-08T10:00:40Z",
+                "checks": [], "qualityScore": 74, "titleScore": 82, "descriptionScore": 70, "galleryScore": null,
+                "classification": "MINOR", "recommendedAction": "IMPROVE_DESCRIPTION", "scoreScope": "TEXT_ONLY",
+                "result": {"offer_id": "17283946501", "issues": []}},
+              "optimization": {"model": "gpt", "prompt": "default-offer_optimization@1",
+                "at": "2026-12-08T10:01:30Z", "checks": [], "action": "IMPROVE_DESCRIPTION", "proposedTitle": null,
+                "result": {"offer_id": "17283946501", "proposed_description": {"sections": []}}},
+              "_links": {"self": {"href": "/api/v1/offers/17283946501/versions/3"},
+                "versions": {"href": "/api/v1/offers/17283946501/versions"}}
+            }""";
+
     private ApiExamples() {
     }
 }

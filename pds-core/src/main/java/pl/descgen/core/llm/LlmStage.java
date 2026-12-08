@@ -10,12 +10,17 @@ public enum LlmStage {
     VISION,
     CATEGORY,
     DESCRIPTION,
-    POLISH;
+    POLISH,
+    /** Scores an existing Allegro offer. */
+    OFFER_AUDIT,
+    /** Writes improvement hints for an audited offer. */
+    OFFER_OPTIMIZATION;
 
     /** Stage whose default is used when this one has none. */
     public Optional<LlmStage> fallback() {
         return switch (this) {
             case VISION, CATEGORY -> Optional.of(EXTRACTION);
+            case OFFER_AUDIT, OFFER_OPTIMIZATION -> Optional.of(DESCRIPTION);
             default -> Optional.empty();
         };
     }

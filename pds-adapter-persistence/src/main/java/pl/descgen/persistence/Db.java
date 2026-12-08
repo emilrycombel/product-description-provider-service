@@ -253,6 +253,40 @@ final class Db {
         }
     }
 
+    /** offer_version. */
+    static final class OfferVersion {
+        static final String N = "offer_version";
+        static final Table<Record> T = table(name(N));
+        static final Field<UUID> ID = col(N, "id", SQLDataType.UUID);
+        static final Field<String> OFFER_ID = col(N, "offer_id", SQLDataType.VARCHAR);
+        static final Field<Integer> VERSION = col(N, "version", SQLDataType.INTEGER);
+        static final Field<String> CONTENT_HASH = col(N, "content_hash", SQLDataType.VARCHAR);
+        static final Field<String> TITLE = col(N, "title", SQLDataType.VARCHAR);
+        static final Field<JSONB> CONTENT = col(N, "content", SQLDataType.JSONB);
+        static final Field<JSONB> MODELS = col(N, "models", SQLDataType.JSONB);
+        static final Field<Boolean> FORCED = col(N, "forced", SQLDataType.BOOLEAN);
+        static final Field<OffsetDateTime> CREATED_AT = col(N, "created_at", SQLDataType.TIMESTAMPWITHTIMEZONE);
+        static final Field<UUID> AUDIT_JOB_ID = col(N, "audit_job_id", SQLDataType.UUID);
+        static final Field<UUID> OPTIMIZATION_JOB_ID = col(N, "optimization_job_id", SQLDataType.UUID);
+        static final Field<JSONB> AUDIT = col(N, "audit", SQLDataType.JSONB);
+        static final Field<JSONB> OPTIMIZATION = col(N, "optimization", SQLDataType.JSONB);
+
+        private OfferVersion() {
+        }
+    }
+
+    /** offer_image. */
+    static final class OfferImage {
+        static final String N = "offer_image";
+        static final Table<Record> T = table(name(N));
+        static final Field<String> SHA256 = col(N, "sha256", SQLDataType.VARCHAR);
+        static final Field<String> MEDIA_TYPE = col(N, "media_type", SQLDataType.VARCHAR);
+        static final Field<byte[]> BYTES = col(N, "bytes", SQLDataType.BLOB);
+
+        private OfferImage() {
+        }
+    }
+
     /** job. */
     static final class Job {
         static final String N = "job";

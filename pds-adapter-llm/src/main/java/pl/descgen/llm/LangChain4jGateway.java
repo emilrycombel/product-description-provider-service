@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import pl.descgen.core.category.Category;
 import pl.descgen.core.category.CategoryChoice;
 import pl.descgen.core.common.TransientFailureException;
@@ -33,6 +34,9 @@ import pl.descgen.core.llm.Capability;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.ProbeResult;
 import pl.descgen.core.llm.ResolvedModel;
+import pl.descgen.core.offer.OfferAudit;
+import pl.descgen.core.offer.OfferOptimization;
+import pl.descgen.core.offer.OfferPromptInput;
 import pl.descgen.core.port.out.DescriptionPromptInput;
 import pl.descgen.core.port.out.LlmGateway;
 import pl.descgen.core.product.ExtractedFact;
@@ -144,6 +148,20 @@ public final class LangChain4jGateway implements LlmGateway {
     }
 
     @Override
+    public OfferAudit auditOffer(OfferPromptInput input, String systemPrompt, ResolvedModel model) {
+        // no schema: the prompt defines a large answer, and a partial schema would invite a partial answer
+        return OfferMessages.auditAnswer(call("offer audit", model, systemPrompt + Contracts.OFFER_AUDIT,
+                OfferMessages.audit(input), null));
+    }
+
+    @Override
+    public OfferOptimization optimizeOffer(OfferPromptInput input, OfferAudit audit, String systemPrompt,
+            ResolvedModel model) {
+        return OfferMessages.optimizationAnswer(call("offer optimization", model,
+                systemPrompt + Contracts.OFFER_OPTIMIZATION, OfferMessages.optimization(input, audit), null));
+    }
+
+    @Override
     public List<String> listRemoteModels(LlmEndpoint endpoint) {
         return remoteModels.list(endpoint);
     }
@@ -196,7 +214,8 @@ public final class LangChain4jGateway implements LlmGateway {
     }
 
     @SuppressWarnings("PMD.AvoidCatchingGenericException")
-    private JsonNode call(String what, ResolvedModel model, String system, List<Content> content, JsonSchema schema) {
+    private JsonNode call(String what, ResolvedModel model, String system, List<Content> content,
+            @Nullable JsonSchema schema) {
         ChatRequest.Builder request = ChatRequest.builder()
                 .messages(List.<ChatMessage>of(SystemMessage.from(system), UserMessage.from(content)))
                 .responseFormat(responseFormat(model, schema));
@@ -218,8 +237,8 @@ public final class LangChain4jGateway implements LlmGateway {
         return ModelOutput.parse(response.aiMessage().text());
     }
 
-    private static ResponseFormat responseFormat(ResolvedModel model, JsonSchema schema) {
-        if (model.model().capabilities().contains(Capability.JSON_SCHEMA)) {
+    private static ResponseFormat responseFormat(ResolvedModel model, @Nullable JsonSchema schema) {
+        if (schema != null && model.model().capabilities().contains(Capability.JSON_SCHEMA)) {
             return ResponseFormat.builder().type(ResponseFormatType.JSON).jsonSchema(schema).build();
         }
         return ResponseFormat.JSON;
@@ -244,7 +263,7 @@ public final class LangChain4jGateway implements LlmGateway {
         }
     }
 
-    private static Map<String, Object> factMap(List<Fact> facts) {
+    static Map<String, Object> factMap(List<Fact> facts) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (Fact fact : facts) {
             out.put(fact.key(), fact.values().size() == 1 && fact.unit() == null ? fact.firstValue()

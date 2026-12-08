@@ -20,6 +20,10 @@ public final class ResultPaths {
         return API + "/products/" + encode(id.value()) + "/description/versions/" + version;
     }
 
+    public static String offer(ExternalId offerId, int version) {
+        return API + "/offers/" + encode(offerId.value()) + "/versions/" + version;
+    }
+
     public static String categories() {
         return API + "/categories";
     }

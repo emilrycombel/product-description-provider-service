@@ -10,6 +10,9 @@ import pl.descgen.core.extraction.ProductIdentity;
 import pl.descgen.core.llm.LlmEndpoint;
 import pl.descgen.core.llm.ProbeResult;
 import pl.descgen.core.llm.ResolvedModel;
+import pl.descgen.core.offer.OfferAudit;
+import pl.descgen.core.offer.OfferOptimization;
+import pl.descgen.core.offer.OfferPromptInput;
 import pl.descgen.core.product.ExtractedFact;
 import pl.descgen.core.product.Fact;
 import pl.descgen.core.product.SourceBundle;
@@ -40,6 +43,13 @@ public interface LlmGateway {
      * from the input; callers must compare and fall back to the originals (DescriptionPolisher does).
      */
     List<String> polish(List<String> htmlTexts, String systemPrompt, String language, ResolvedModel model);
+
+    /** Scores an offer with the audit prompt; the answer must carry the scores the service reads. */
+    OfferAudit auditOffer(OfferPromptInput input, String systemPrompt, ResolvedModel model);
+
+    /** Writes optimization hints for an audited offer. */
+    OfferOptimization optimizeOffer(OfferPromptInput input, OfferAudit audit, String systemPrompt,
+            ResolvedModel model);
 
     List<String> listRemoteModels(LlmEndpoint endpoint);
 

@@ -29,9 +29,11 @@ import pl.descgen.core.category.CategoryId;
 import pl.descgen.core.category.CategoryNode;
 import pl.descgen.core.common.ConflictException;
 import pl.descgen.core.common.ExternalId;
+import pl.descgen.core.common.RawJson;
 import pl.descgen.core.description.Description;
 import pl.descgen.core.description.DescriptionDraft;
 import pl.descgen.core.description.GenerationInfo;
+import pl.descgen.core.extraction.ImageBlob;
 import pl.descgen.core.job.Job;
 import pl.descgen.core.job.JobError;
 import pl.descgen.core.job.JobRequest;
@@ -45,6 +47,12 @@ import pl.descgen.core.llm.LlmProvider;
 import pl.descgen.core.llm.LlmStage;
 import pl.descgen.core.llm.ModelParameters;
 import pl.descgen.core.llm.ModelSelection;
+import pl.descgen.core.offer.OfferAudit;
+import pl.descgen.core.offer.OfferContent;
+import pl.descgen.core.offer.OfferImage;
+import pl.descgen.core.offer.OfferOptimization;
+import pl.descgen.core.offer.OfferStepResult;
+import pl.descgen.core.offer.OfferVersion;
 import pl.descgen.core.port.out.CategoryRepository;
 import pl.descgen.core.product.Fact;
 import pl.descgen.core.product.Provenance;
@@ -80,7 +88,8 @@ class JooqRepositoriesIT {
 
     @BeforeEach
     void clean() {
-        dsl.execute("TRUNCATE job, description, collection_template, gallery_url, structured_data, source_bundle, "
+        dsl.execute("TRUNCATE offer_version, offer_image, job, description, collection_template, gallery_url, "
+                + "structured_data, source_bundle, "
                 + "product, category_prompt, prompt_version, prompt, llm_stage_default, llm_model, llm_endpoint, "
                 + "category_memory, category_variant_keys, allegro_category CASCADE");
     }
@@ -361,6 +370,58 @@ class JooqRepositoriesIT {
         endpoints.delete("openai");
         assertThat(models.list()).isEmpty();
         assertThat(endpoints.find("openai")).isEmpty();
+    }
+
+    @Test
+    void offerVersionsKeepTheirContentAndAnalysis() {
+        JooqOfferRepository offers = new JooqOfferRepository(dsl);
+        ExternalId offer = ExternalId.of("1728");
+        OfferContent content = new OfferContent("Szkło hartowane do iPhone 16 Pro",
+                new RawJson("{\"sections\":[]}"), List.of(OfferImage.ofUrl(0, URI.create("https://a.example/1.jpg")),
+                        OfferImage.inline(1, "abc", "image/png")), "10532", new RawJson("{\"a\":1}"), null, null,
+                null, ExternalId.of("SKU-1"), 3);
+        OfferVersion first = OfferVersion.ingested(UUID.randomUUID(), offer, 1, content,
+                ModelSelection.of(LlmStage.OFFER_AUDIT, "gpt"), false, now);
+        offers.insert(first);
+        offers.insert(OfferVersion.ingested(UUID.randomUUID(), ExternalId.of("other"), 1, content, ModelSelection.NONE,
+                false, now.plusSeconds(5)));
+        assertThatThrownBy(() -> offers.insert(first)).isInstanceOf(ConflictException.class);
+
+        UUID auditJob = UUID.randomUUID();
+        UUID optimizationJob = UUID.randomUUID();
+        offers.attachAuditJob(offer, 1, auditJob);
+        offers.attachOptimizationJob(offer, 1, optimizationJob);
+        OfferStepResult<OfferAudit> audit = new OfferStepResult<>(new OfferAudit(new RawJson("{\"quality_score\":74}"),
+                74, 80, 70, null, "MINOR", "KEEP", "TEXT_ONLY"), "gpt", "default-offer_audit@1", now, List.of("x"));
+        OfferStepResult<OfferOptimization> optimization = new OfferStepResult<>(new OfferOptimization(
+                new RawJson("{}"), "IMPROVE_TITLE", "Nowy tytuł szkła hartowanego",
+                List.of(new OfferOptimization.Section(List.of(new OfferOptimization.Item("TEXT", "<p>a</p>"))))),
+                "gpt", "default-offer_optimization@1", now, List.of());
+        offers.saveAudit(offer, 1, audit);
+        offers.saveOptimization(offer, 1, optimization);
+        offers.insert(OfferVersion.ingested(UUID.randomUUID(), offer, 2, content, ModelSelection.NONE, true,
+                now.plusSeconds(10)));
+
+        OfferVersion stored = offers.findVersion(offer, 1).orElseThrow();
+        assertThat(stored.content()).isEqualTo(content);
+        assertThat(stored.contentHash()).isEqualTo(content.hash());
+        assertThat(stored.models()).isEqualTo(ModelSelection.of(LlmStage.OFFER_AUDIT, "gpt"));
+        assertThat(stored.auditJobId()).isEqualTo(auditJob);
+        assertThat(stored.optimizationJobId()).isEqualTo(optimizationJob);
+        assertThat(stored.audit()).isEqualTo(audit);
+        assertThat(stored.optimization()).isEqualTo(optimization);
+        assertThat(offers.findLatest(offer).orElseThrow().version()).isEqualTo(2);
+        assertThat(offers.findLatest(offer).orElseThrow().forced()).isTrue();
+        assertThat(offers.versions(offer)).extracting(OfferVersion::version).containsExactly(2, 1);
+        assertThat(offers.latestPerOffer(10)).extracting(v -> v.offerId().value() + "@" + v.version())
+                .containsExactly("1728@2", "other@1");
+        assertThat(offers.latestPerOffer(1)).hasSize(1);
+        assertThat(offers.findVersion(offer, 9)).isEmpty();
+
+        offers.saveImage("abc", new ImageBlob(new byte[] {1, 2}, "image/png"));
+        offers.saveImage("abc", new ImageBlob(new byte[] {9}, "image/png"));
+        assertThat(offers.findImage("abc").orElseThrow().bytes()).containsExactly(1, 2);
+        assertThat(offers.findImage("nope")).isEmpty();
     }
 
     @Test

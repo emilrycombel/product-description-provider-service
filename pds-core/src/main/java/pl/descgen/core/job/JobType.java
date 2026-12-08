@@ -4,5 +4,7 @@ package pl.descgen.core.job;
 public enum JobType {
     EXTRACT_STRUCTURED_DATA,
     GENERATE_DESCRIPTION,
-    IMPORT_CATEGORIES
+    IMPORT_CATEGORIES,
+    AUDIT_OFFER,
+    OPTIMIZE_OFFER
 }
