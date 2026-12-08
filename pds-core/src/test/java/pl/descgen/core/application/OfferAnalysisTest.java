@@ -286,9 +286,13 @@ class OfferAnalysisTest {
                 null));
         assertThatThrownBy(() -> world.offerOptimization.handle(optimization)).isInstanceOfSatisfying(
                 DomainException.class, e -> assertThat(e.code()).isEqualTo("OFFER_NOT_AUDITED"));
-        // a job the audit could not attach never does any work
-        assertThatThrownBy(() -> world.offerOptimization.handle(claim(JobType.OPTIMIZE_OFFER,
-                new JobRequest.OptimizeOffer(1)))).isInstanceOf(TransientFailureException.class);
+        // a job the audit could not attach does no work: it waits while the audit job runs, then ends at once
+        Job orphan = claim(JobType.OPTIMIZE_OFFER, new JobRequest.OptimizeOffer(1));
+        assertThatThrownBy(() -> world.offerOptimization.handle(orphan)).isInstanceOfSatisfying(
+                DomainException.class, e -> assertThat(e.code()).isEqualTo("OFFER_JOB_NOT_ATTACHED"));
+        Job auditJob = world.queue.find(done.auditJobId()).orElseThrow();
+        world.queue.jobs.put(auditJob.id(), withStatus(auditJob, JobStatus.RUNNING, null));
+        assertThatThrownBy(() -> world.offerOptimization.handle(orphan)).isInstanceOf(TransientFailureException.class);
         assertThatThrownBy(() -> world.offerOptimization.handle(job(JobType.OPTIMIZE_OFFER,
                 new JobRequest.OptimizeOffer(7)))).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> world.offerAudit.handle(job(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(7))))
@@ -323,6 +327,30 @@ class OfferAnalysisTest {
         assertThatThrownBy(() -> world.offerOptimization.handle(optimization))
                 .isInstanceOfSatisfying(DomainException.class, e -> assertThat(e.code()).isEqualTo("JOB_SUPERSEDED"));
         assertThat(world.offers.findVersion(OFFER, 2).orElseThrow().optimization()).isNull();
+    }
+
+    @Test
+    void aStaleAttemptThatFindsTheAuditStoredHandsNothingOver() {
+        world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro"));
+        world.runner.runNext();
+        OfferVersion audited = world.offers.findLatest(OFFER).orElseThrow();
+        UUID queuedOptimization = audited.optimizationJobId();
+        // as if the attempt that stored the audit died before attaching the optimization
+        world.offers.byKey.put(OFFER.value() + "#1", new OfferVersion(audited.id(), OFFER, 1, audited.contentHash(),
+                audited.content(), audited.models(), false, audited.createdAt(), audited.auditJobId(), null,
+                audited.audit(), null));
+
+        Job stale = job(JobType.AUDIT_OFFER, new JobRequest.AuditOffer(1));
+        assertThatThrownBy(() -> world.offerAudit.handle(stale)).isInstanceOfSatisfying(DomainException.class,
+                e -> assertThat(e.code()).isEqualTo("JOB_SUPERSEDED"));
+        assertThat(world.offers.findLatest(OFFER).orElseThrow().optimizationJobId()).isNull();
+
+        // the optimization queued earlier is not attached and its audit has ended: it ends without work
+        runAll();
+        assertThat(world.queue.find(queuedOptimization).orElseThrow().error().code())
+                .isEqualTo("OFFER_JOB_NOT_ATTACHED");
+        assertThat(world.offers.findLatest(OFFER).orElseThrow().optimization()).isNull();
+        assertThat(world.offerService.latest(OFFER).status()).isEqualTo(OfferStatus.FAILED);
     }
 
     /** A RUNNING job the queue knows, as a worker holds it. */

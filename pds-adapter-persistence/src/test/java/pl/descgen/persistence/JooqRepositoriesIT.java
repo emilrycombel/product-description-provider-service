@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -444,6 +447,42 @@ class JooqRepositoriesIT {
         assertThat(offers.findLatest(ExternalId.of("full"))).contains(full);
 
         assertThat(offers.findImage("nope")).isEmpty();
+    }
+
+    @Test
+    void aClaimEndedConcurrentlyBlocksTheWriteItGuards() throws Exception {
+        JooqOfferRepository offers = new JooqOfferRepository(dsl);
+        JooqJobQueue queue = new JooqJobQueue(dsl);
+        ExternalId offer = ExternalId.of("race");
+        OfferContent content = new OfferContent("Szkło hartowane do iPhone 16 Pro", new RawJson("{\"sections\":[]}"),
+                List.of(), null, null, null, null, null, null, null);
+        offers.insert(OfferVersion.ingested(UUID.randomUUID(), offer, 1, content, ModelSelection.NONE, false, now),
+                Map.of());
+        queue.enqueue(Job.queued(UUID.randomUUID(), JobType.AUDIT_OFFER, offer, "a", new JobRequest.AuditOffer(1),
+                now));
+        Job claim = queue.claimNext(now).orElseThrow();
+        OfferStepResult<OfferAudit> audit = new OfferStepResult<>(new OfferAudit(new RawJson("{}"), 74, 80, 70, null,
+                "MINOR", "KEEP", "TEXT_ONLY"), "gpt", 1, "p@1", now, List.of());
+
+        CountDownLatch requeued = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread requeue = new Thread(() -> dsl.transaction(configuration -> {
+            DSL.using(configuration).update(Db.Job.T).set(Db.Job.STATUS, JobStatus.QUEUED.name())
+                    .where(Db.Job.ID.eq(claim.id())).execute();
+            requeued.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+        }));
+        requeue.start();
+        assertThat(requeued.await(10, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Boolean> save = CompletableFuture.supplyAsync(() -> offers.saveAudit(offer, 1, audit, claim));
+        Thread.sleep(300);
+        // the write waits for the transaction that is ending the claim
+        assertThat(save).isNotDone();
+        release.countDown();
+        requeue.join(10_000);
+
+        assertThat(save.get(10, TimeUnit.SECONDS)).isFalse();
+        assertThat(offers.findVersion(offer, 1).orElseThrow().audit()).isNull();
     }
 
     @Test

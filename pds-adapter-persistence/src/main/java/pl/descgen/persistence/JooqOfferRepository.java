@@ -139,9 +139,13 @@ public final class JooqOfferRepository implements OfferRepository {
                 .execute() == 1;
     }
 
-    /** The job still runs under this claim: checked in the same statement as the write it guards. */
+    /**
+     * The job still runs under this claim, checked in the same statement as the write it guards. The job row
+     * is share-locked until the write commits, so a concurrent requeue or failure of the claim waits for it,
+     * or, if it committed first, makes this check see the claim gone.
+     */
     private static Condition held(Job claim) {
-        return DSL.exists(DSL.selectOne().from(Db.Job.T).where(JooqJobQueue.heldBy(claim)));
+        return DSL.exists(DSL.selectOne().from(Db.Job.T).where(JooqJobQueue.heldBy(claim)).forShare());
     }
 
     private static Condition key(ExternalId offerId, int version) {
