@@ -326,6 +326,20 @@ class OfferAnalysisTest {
         assertThat(world.offerService.reanalyse(OFFER, ModelSelection.NONE).version()).isEqualTo(2);
     }
 
+    @Test
+    void aSnapshotReadBeforeTheHandoverFollowsTheStoredVersion() {
+        world.offerService.submit(offer("Szkło hartowane do iPhone 16 Pro"));
+        world.runner.runNext();
+        OfferVersion attached = world.offers.findLatest(OFFER).orElseThrow();
+        // as read by a request just before the audit job attached the optimization
+        OfferVersion snapshot = new OfferVersion(attached.id(), OFFER, 1, attached.contentHash(), attached.content(),
+                attached.models(), false, attached.createdAt(), attached.auditJobId(), null, attached.audit(), null);
+
+        assertThat(world.offerService.view(snapshot).status()).isEqualTo(OfferStatus.OPTIMIZING);
+        runAll();
+        assertThat(world.offerService.view(snapshot).status()).isEqualTo(OfferStatus.DONE);
+    }
+
     private static Job withStatus(Job job, JobStatus status, JobError error) {
         return new Job(job.id(), job.type(), job.externalId(), job.requestHash(), status, job.request(),
                 job.resultRef(), error, job.attempts(), job.runAfter(), job.createdAt(), job.finishedAt());

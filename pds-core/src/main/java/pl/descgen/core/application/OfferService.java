@@ -237,13 +237,17 @@ public final class OfferService implements OfferUseCases {
 
     private OfferView handover(OfferVersion version, UUID auditJob) {
         Optional<Job> job = jobs.find(auditJob);
-        if (job.isEmpty() || job.get().status() == JobStatus.SUCCEEDED) {
-            return new OfferView(version, OfferStatus.FAILED, NO_JOB);
+        if (job.isPresent() && (job.get().status() == JobStatus.QUEUED || job.get().status() == JobStatus.RUNNING)) {
+            return new OfferView(version, OfferStatus.OPTIMIZING, job.get().error());
         }
-        if (job.get().status() == JobStatus.FAILED) {
-            return new OfferView(version, OfferStatus.FAILED, job.get().error());
+        // the audit job has ended; the version read before may predate the optimization it attached
+        Optional<OfferVersion> reloaded = offers.findVersion(version.offerId(), version.version());
+        if (reloaded.isPresent()
+                && (reloaded.get().optimizationJobId() != null || reloaded.get().optimization() != null)) {
+            return view(reloaded.get());
         }
-        return new OfferView(version, OfferStatus.OPTIMIZING, job.get().error());
+        JobError error = job.isPresent() && job.get().status() == JobStatus.FAILED ? job.get().error() : null;
+        return new OfferView(version, OfferStatus.FAILED, error == null ? NO_JOB : error);
     }
 
     private OfferView fromJob(OfferVersion version, UUID jobId, OfferStatus queued, OfferStatus running) {
